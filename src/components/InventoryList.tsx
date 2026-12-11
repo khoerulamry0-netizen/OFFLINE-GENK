@@ -56,7 +56,29 @@ import {
 } from 'lucide-react';
 import { getBarcodeForSku } from '../data/barcodeMap';
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import ThermalLabelPrinter, { LabelItemData } from './ThermalLabelPrinter';
+
+// Small CODE128 barcode of the production code (kode produksi) on rack labels; the code is printed under it.
+function ProductionCodeBarcode({ code, height = 22 }: { code: string; height?: number }) {
+  const ref = React.useRef<SVGSVGElement>(null);
+  const [failed, setFailed] = useState(false);
+  React.useEffect(() => {
+    if (!ref.current) return;
+    try {
+      JsBarcode(ref.current, code, { format: 'CODE128', width: 1, height, margin: 0, displayValue: true, fontSize: 9, textMargin: 1, font: 'monospace' });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [code, height]);
+  return (
+    <span className="flex flex-col items-start mt-1">
+      <span className="text-[7px] font-bold text-gray-500 uppercase">Kode Produksi</span>
+      {failed ? <span className="text-[10px] font-mono font-bold">{code}</span> : <svg ref={ref} aria-label={'Barcode kode produksi ' + code} />}
+    </span>
+  );
+}
 
 // Component for generating on-the-fly QR Code image
 function QRCodeImage({ text }: { text: string }) {
@@ -2831,7 +2853,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                   <div className="flex flex-col">
                     <span className="text-[7px] font-bold text-gray-400 uppercase">EXPIRED DATE</span>
                     <span className="text-[10px] font-mono font-bold">{activePrintItem.expiredDate}</span>
-                    {activePrintItem.productionCode && <span className="text-[8px] font-mono font-bold">PC: {activePrintItem.productionCode}</span>}
+                    {activePrintItem.productionCode && <ProductionCodeBarcode code={activePrintItem.productionCode} height={20} />}
                   </div>
                   
                   {/* Barcode QR */}
@@ -3009,7 +3031,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
               <div className="flex flex-col">
                 <span className="text-[8px] font-bold text-gray-500">EXPIRED DATE</span>
                 <span className="text-xs font-mono font-bold mt-0.5">{activePrintItem.expiredDate}</span>
-                {activePrintItem.productionCode && <span className="text-[10px] font-mono font-bold">PC: {activePrintItem.productionCode}</span>}
+                {activePrintItem.productionCode && <ProductionCodeBarcode code={activePrintItem.productionCode} height={26} />}
               </div>
               
               {/* Barcode QR Graphic */}
