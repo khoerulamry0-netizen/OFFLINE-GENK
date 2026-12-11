@@ -6,6 +6,24 @@ import NewVersionBanner from './components/NewVersionBanner';
 import { LanguageProvider } from './i18n/LanguageContext';
 import './index.css';
 
+// After a new deploy, a tab opened on the old version asks for chunk files that no longer exist.
+// Reload once to pick up the new version instead of showing an error (at most once per 30 s, no loop).
+const CHUNK_RELOAD_KEY = 'wms_chunk_reload_at';
+const isChunkLoadError = (error: unknown) =>
+  /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch dynamically|Unable to preload CSS|ChunkLoadError|MIME type/i.test(String((error as Error)?.message ?? error));
+const reloadForNewVersion = (): boolean => {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+    if (Date.now() - last < 30000) return false;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch { /* storage unavailable: still reload once */ }
+  window.location.reload();
+  return true;
+};
+window.addEventListener('vite:preloadError', event => {
+  if (reloadForNewVersion()) event.preventDefault();
+});
+
 interface ErrorBoundaryProps {
   children: ReactNode;
 }
@@ -27,6 +45,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+    if (isChunkLoadError(error)) reloadForNewVersion();
   }
 
   handleReload = () => {
