@@ -63,7 +63,7 @@ export interface RoutePresetOption {
 export const ROUTE_PRESETS: RoutePresetOption[] = [
   {
     id: 'TRUEBLUE_DC',
-    name: 'Pola Khusus TrueBlue DC (E → F → D → Display)',
+    name: 'Pola Khusus DC (E → F → D → Display)',
     description: 'E1..E11 (Kecil ke Besar) → Rak F → D11..D6 (Besar ke Kecil) → Rack Display',
     defaultAisles: ['E', 'F', 'D', 'DISPLAY']
   },

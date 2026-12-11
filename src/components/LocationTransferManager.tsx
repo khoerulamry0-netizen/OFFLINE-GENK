@@ -33,7 +33,7 @@ interface LocationTransferManagerProps {
     warehouseId?: string;
     refNo?: string;
     operator?: string;
-  }[]) => boolean;
+  }[]) => boolean | Promise<boolean>;
   currentUser: { username: string; role: string; fullName: string } | null;
   onEditTransferLog?: (updatedLog: DccLog, oldLog: DccLog) => boolean;
   onDeleteTransferLog?: (log: DccLog) => boolean;
@@ -57,6 +57,20 @@ export default function LocationTransferManager({
   const [searchManual, setSearchManual] = useState('');
   const [cart, setCart] = useState<{skuId: string, skuName: string, expiredDate: string, productionCode?: string, warehouseId?: string, maxQty: number, qty: number}[]>([]);
   
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const runTransfer = async (payload: Parameters<NonNullable<LocationTransferManagerProps['onBulkInternalTransfer']>>[0]) => {
+    if (!onBulkInternalTransfer || busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      return await onBulkInternalTransfer(payload);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
   // Bulk State
   const [inputText, setInputText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -110,13 +124,13 @@ export default function LocationTransferManager({
     setCart(cart.filter((_, i) => i !== idx));
   };
 
-  const processManualTransfer = () => {
+  const processManualTransfer = async () => {
     if (!onBulkInternalTransfer) return;
     if (!toLoc) {
       alert('Pilih lokasi tujuan terlebih dahulu!');
       return;
     }
-    if (fromLoc === toLoc) {
+    if (sanitizeLocation(fromLoc) === sanitizeLocation(toLoc)) {
       alert('Lokasi asal dan tujuan tidak boleh sama!');
       return;
     }
@@ -132,7 +146,7 @@ export default function LocationTransferManager({
       operator: currentUser?.fullName || 'Operator'
     }));
 
-    const success = onBulkInternalTransfer(payload);
+    const success = await runTransfer(payload);
     if (success) {
       alert('Transfer manual berhasil diproses!');
       setCart([]);
@@ -165,7 +179,8 @@ export default function LocationTransferManager({
       const rFromLoc = sanitizeLocation(cols[0] || '');
       const rToLoc = sanitizeLocation(cols[1] || '');
       const rSkuId = (cols[2] || '').trim().toUpperCase();
-      const rQty = parseInt((cols[3] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+      const rQtyRaw = (cols[3] || '').trim();
+      const rQty = /^\d+$/.test(rQtyRaw) ? Number(rQtyRaw) : 0;
       const rEd = (cols[4] || '').trim() ? normalizeDateToDmy((cols[4] || '').trim()) : '';
       const rPc = normalizeProductionCode(cols[5]);
       
@@ -173,7 +188,7 @@ export default function LocationTransferManager({
       let isValid = true;
       let error = '';
       // One lot only: narrow by ED and production code when given; several lots left means the row is ambiguous.
-      const lots = stock.filter(s => s.skuId === rSkuId && s.location === rFromLoc && s.qty > 0
+      const lots = stock.filter(s => s.skuId.trim().toUpperCase() === rSkuId && s.location.trim().toUpperCase() === rFromLoc && s.qty > 0
         && (!rEd || normalizeDateToDmy(s.expiredDate) === rEd)
         && (!(cols[5] || '').trim() || normalizeProductionCode(s.productionCode) === rPc));
       let matchedStock = lots.length === 1 ? lots[0] : undefined;
@@ -228,7 +243,8 @@ export default function LocationTransferManager({
         for (let i = 1; i < data.length; i++) {
           const row = data[i];
           if (row && row.length >= 3) {
-            text += `${row[0]}\t${row[1]}\t${row[2]}\t${row[3] || 1}\t${row[4] ?? ''}\t${row[5] ?? ''}\n`;
+            // Blank Qty stays blank (invalid row) instead of silently becoming 1 pcs.
+            text += `${row[0] ?? ''}\t${row[1] ?? ''}\t${row[2] ?? ''}\t${row[3] ?? ''}\t${row[4] ?? ''}\t${row[5] ?? ''}\n`;
           }
         }
         setInputText(text);
@@ -240,13 +256,15 @@ export default function LocationTransferManager({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const processBulkTransfer = () => {
+  const processBulkTransfer = async () => {
     if (!onBulkInternalTransfer) return;
     const validRows = parsedBulkRows.filter(r => r.isValid);
     if (validRows.length === 0) {
       alert('Tidak ada baris yang valid untuk diproses!');
       return;
     }
+    const skipped = parsedBulkRows.length - validRows.length;
+    if (skipped > 0 && !confirm(`${skipped} baris tidak valid akan dilewati. Proses ${validRows.length} baris valid?`)) return;
 
     const payload = validRows.map(r => ({
       skuId: r.skuId,
@@ -259,7 +277,7 @@ export default function LocationTransferManager({
       operator: currentUser?.fullName || 'Operator'
     }));
 
-    const success = onBulkInternalTransfer(payload);
+    const success = await runTransfer(payload);
     if (success) {
       alert(`Berhasil memproses ${validRows.length} transfer massal!`);
       setInputText('');
@@ -326,7 +344,12 @@ export default function LocationTransferManager({
                   </label>
                   <select
                     value={fromLoc}
-                    onChange={(e) => setFromLoc(e.target.value)}
+                    onChange={(e) => {
+                      // Cart lines belong to the previous rack; keeping them would move stock from the wrong source.
+                      if (cart.length > 0 && !confirm('Mengganti Lokasi Asal akan mengosongkan daftar item dipilih. Lanjutkan?')) return;
+                      setFromLoc(e.target.value);
+                      setCart([]);
+                    }}
                     className="w-full bg-[#161B25] border border-slate-700 text-white text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     <option value="">-- Pilih Lokasi --</option>
@@ -443,8 +466,8 @@ export default function LocationTransferManager({
               </div>
 
               <button
-                onClick={processManualTransfer}
-                disabled={cart.length === 0 || !toLoc}
+                onClick={() => void processManualTransfer()}
+                disabled={busy || cart.length === 0 || !toLoc}
                 className={`w-full py-3.5 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-md ${
                   cart.length > 0 && toLoc 
                     ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'
@@ -452,7 +475,7 @@ export default function LocationTransferManager({
                 }`}
               >
                 <MoveRight className="w-5 h-5" />
-                PINDAHKAN STOK
+                {busy ? 'MEMPROSES…' : 'PINDAHKAN STOK'}
               </button>
             </div>
           </div>
@@ -524,8 +547,8 @@ export default function LocationTransferManager({
               </div>
 
               <button
-                onClick={processBulkTransfer}
-                disabled={!parsedBulkRows.some(r => r.isValid)}
+                onClick={() => void processBulkTransfer()}
+                disabled={busy || !parsedBulkRows.some(r => r.isValid)}
                 className={`w-full py-3 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-md ${
                   parsedBulkRows.some(r => r.isValid)
                     ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'

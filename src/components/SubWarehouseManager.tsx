@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Warehouse, InterWarehouseTransfer, StockItem, DccLog, WarehouseType, InterWarehouseTransferItem, PickingRoutePattern, WarehousePickingRouteConfig } from '../types';
-import { formatNumber, calculatePackQuantities, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getExpiredStatus, isStockPickable, normalizeProductionCode } from '../utils/calculations';
+import { formatNumber, calculatePackQuantities, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getExpiredStatus, isStockPickable, normalizeProductionCode, getLockedStockSummary } from '../utils/calculations';
+import type { OutboundItem } from '../types';
 import { ROUTE_PRESETS, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG, DEFAULT_CENTRAL_WAREHOUSE, ensureCentralWarehouse } from '../utils/warehouseRouting';
 import { 
   Building2, 
@@ -65,8 +66,10 @@ interface SubWarehouseManagerProps {
     warehouseId?: string;
     refNo?: string;
     operator?: string;
-  }[]) => boolean;
+  }[]) => boolean | Promise<boolean>;
   onExecuteTransferAtomic?: (newTransfer: InterWarehouseTransfer, updatedStock: StockItem[], newLogs: DccLog[]) => Promise<void>;
+  /** Pending orders; stock allocated to them must not leave the warehouse. */
+  orderHistory?: OutboundItem[];
 }
 
 export default function SubWarehouseManager({
@@ -83,7 +86,8 @@ export default function SubWarehouseManager({
   onSelectWarehouseFilter,
   onNavigateToInventoryTab,
   onBulkInternalTransfer,
-  onExecuteTransferAtomic
+  onExecuteTransferAtomic,
+  orderHistory = []
 }: SubWarehouseManagerProps) {
   // Jamin Gudang Pusat (WH-CENTRAL) selalu aktif dan tampil di seluruh daftar gudang
   const allWarehouses = useMemo(() => {
@@ -156,6 +160,8 @@ export default function SubWarehouseManager({
     rawExpDate?: string;
     rawLocation?: string;
     rawTargetLocation?: string;
+    filterEd?: string;
+    filterPc?: string;
     notes?: string;
     matchedStock?: StockItem;
     status: 'VALID' | 'WARNING_QTY' | 'NOT_FOUND';
@@ -171,6 +177,7 @@ export default function SubWarehouseManager({
           'SKU ID': '8809647240012',
           'Qty (Pcs)': 10,
           'Expired Date (Opsional: DD/MM/YYYY)': '15/12/2026',
+          'Kode Produksi (Opsional)': 'P2612A',
           'Lokasi Asal (Opsional)': 'E-01-01',
           'Lokasi Tujuan (Opsional)': 'RACK-STORAGE',
           'Catatan (Opsional)': 'Transfer pembukaan cabang'
@@ -179,6 +186,7 @@ export default function SubWarehouseManager({
           'SKU ID': '8809647240029',
           'Qty (Pcs)': 24,
           'Expired Date (Opsional: DD/MM/YYYY)': '20/08/2027',
+          'Kode Produksi (Opsional)': '',
           'Lokasi Asal (Opsional)': 'F-02-03',
           'Lokasi Tujuan (Opsional)': 'RACK-INBOUND',
           'Catatan (Opsional)': 'Pemerataan stok reguler'
@@ -187,6 +195,7 @@ export default function SubWarehouseManager({
           'SKU ID': '8809647240036',
           'Qty (Pcs)': 50,
           'Expired Date (Opsional: DD/MM/YYYY)': '',
+          'Kode Produksi (Opsional)': '',
           'Lokasi Asal (Opsional)': '',
           'Lokasi Tujuan (Opsional)': '',
           'Catatan (Opsional)': 'Stok cadangan'
@@ -198,6 +207,7 @@ export default function SubWarehouseManager({
         { wch: 22 },
         { wch: 14 },
         { wch: 34 },
+        { wch: 24 },
         { wch: 24 },
         { wch: 26 },
         { wch: 32 }
@@ -503,6 +513,23 @@ export default function SubWarehouseManager({
     setTransferItems(transferItems.filter((_, idx) => idx !== index));
   };
 
+  // Exact source lot for a transfer line: same SKU, ED, kode produksi, rack and source warehouse.
+  const resolveSourceIndex = (list: StockItem[], tItem: InterWarehouseTransferItem): number => {
+    const sameLot = (s: StockItem) =>
+      (s.warehouseId || 'WH-CENTRAL').toUpperCase() === transferSourceWh.toUpperCase() &&
+      s.skuId.trim().toUpperCase() === tItem.skuId.trim().toUpperCase() &&
+      (s.location || '').trim().toUpperCase() === (tItem.sourceLocation || '').trim().toUpperCase() &&
+      normalizeDateToDmy(s.expiredDate) === normalizeDateToDmy(tItem.expiredDate) &&
+      normalizeProductionCode(s.productionCode) === normalizeProductionCode(tItem.productionCode);
+    if (tItem.sourceStockId) {
+      const byId = list.findIndex(s => s.id === tItem.sourceStockId);
+      if (byId > -1 && sameLot(list[byId])) return byId;
+    }
+    const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh, tItem.productionCode);
+    const idx = findStockIndex(list, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh, tItem.productionCode);
+    return idx > -1 && sameLot(list[idx]) ? idx : -1;
+  };
+
   // Process Inter-Warehouse Transfer Execution
   const transferSubmitLock=useRef(false);
   const handleExecuteTransfer = async () => {
@@ -526,27 +553,22 @@ export default function SubWarehouseManager({
     }
 
     if (transferItems.some(i => !Number.isSafeInteger(i.qty) || i.qty <= 0)) { alert('Jumlah transfer harus bilangan bulat lebih dari nol.'); return; }
-    // Validate the aggregate demand for each exact source lot.
-    const demands = new Map<string, number>();
+    // Validate the aggregate demand for each exact source lot, minus stock reserved by pending orders.
+    const locked = getLockedStockSummary(orderHistory).byCanonicalId;
+    const demands = new Map<number, number>();
     for (const tItem of transferItems) {
-      const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh, tItem.productionCode);
-      let sIdx = findStockIndex(stock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh, tItem.productionCode);
-
-
-      if (!Number.isSafeInteger(tItem.qty) || tItem.qty <= 0) {
-        alert('Transfer ditolak: jumlah harus bulat positif.'); return;
+      const sIdx = resolveSourceIndex(stock, tItem);
+      if (sIdx === -1) {
+        alert(`Batch stok asal untuk SKU ${tItem.skuId} (${tItem.sourceLocation}, ED ${tItem.expiredDate}${tItem.productionCode ? `, PC ${tItem.productionCode}` : ''}) tidak ditemukan di gudang asal. Hapus baris itu lalu pilih ulang.`);
+        return;
       }
-      const demand = (demands.get(sourceId) || 0) + tItem.qty;
-      demands.set(sourceId,demand);
-      if (sIdx === -1 || stock[sIdx].qty < demand) {
-        const availableQty = stock
-          .filter(s =>
-            (s.warehouseId || 'WH-CENTRAL').toUpperCase() === transferSourceWh.toUpperCase() &&
-            s.skuId.trim().toLowerCase() === tItem.skuId.trim().toLowerCase()
-          )
-          .reduce((sum, s) => sum + s.qty, 0);
-
-        alert(`Stok tidak mencukupi untuk SKU ${tItem.skuId}! Diminta: ${tItem.qty} pcs, Tersedia: ${availableQty} pcs di gudang asal (${transferSourceWh}).`);
+      const src = stock[sIdx];
+      const demand = (demands.get(sIdx) || 0) + tItem.qty;
+      demands.set(sIdx, demand);
+      const reserved = locked.get(getCanonicalStockId(src.skuId, src.expiredDate, src.location, src.warehouseId || 'WH-CENTRAL', src.productionCode)) || 0;
+      const free = Math.max(0, src.qty - reserved);
+      if (demand > free) {
+        alert(`Stok tidak mencukupi untuk SKU ${tItem.skuId} di ${src.location}! Diminta: ${formatNumber(demand)} pcs, stok bebas: ${formatNumber(free)} pcs${reserved ? ` (${formatNumber(reserved)} pcs terkunci order yang menunggu picking)` : ''}.`);
         return;
       }
     }
@@ -554,8 +576,13 @@ export default function SubWarehouseManager({
     const sourceWh = allWarehouses.find(w => w.id === transferSourceWh) || { name: transferSourceWh };
     const targetWh = allWarehouses.find(w => w.id === transferTargetWh) || { name: transferTargetWh };
 
+    // Unique per transfer: a reused id would overwrite an earlier transfer document.
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const randomSeq = String(Math.floor(100 + Math.random() * 900));
+    const existingIds = new Set(transfers.map(t => t.id));
+    let randomSeq = '';
+    do {
+      randomSeq = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+    } while (existingIds.has(`TRF-${dateStr}-${randomSeq}`));
     const transferId = `TRF-${dateStr}-${randomSeq}`;
     const sjNumber = `SJ-MUTASI-${dateStr}-${randomSeq}`;
 
@@ -591,51 +618,14 @@ export default function SubWarehouseManager({
     let updatedStock = [...stock];
     const newLogs: DccLog[] = [];
 
-    transferItems.forEach(tItem => {
-      // 1. Deduct from Source Warehouse
-      let sIdx = -1;
-
-      // Priority 1: Match by direct stock ID if available
-      if (tItem.sourceStockId) {
-        sIdx = updatedStock.findIndex(s => s.id === tItem.sourceStockId);
-      }
-
-      // Priority 2: Match by canonical ID or normalized field match
+    for (const tItem of transferItems) {
+      // 1. Deduct from the exact source lot (validated above)
+      const sIdx = resolveSourceIndex(updatedStock, tItem);
       if (sIdx === -1) {
-        const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh, tItem.productionCode);
-        sIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh, tItem.productionCode);
+        alert(`Batch stok asal untuk SKU ${tItem.skuId} berubah. Muat ulang lalu ulangi transfer.`);
+        return;
       }
-
-      // Priority 3: Match by SKU and exact location in source warehouse
-      if (sIdx === -1) {
-        const cleanLoc = (tItem.sourceLocation || '').trim().toUpperCase().replace(/[-_\s]/g, '');
-        sIdx = updatedStock.findIndex(s =>
-          (s.warehouseId || 'WH-CENTRAL').toUpperCase() === transferSourceWh.toUpperCase() &&
-          s.skuId.trim().toLowerCase() === tItem.skuId.trim().toLowerCase() &&
-          (s.location || '').trim().toUpperCase().replace(/[-_\s]/g, '') === cleanLoc
-        );
-      }
-
-      // Priority 4: Fallback match by SKU and warehouse with sufficient qty
-      if (sIdx === -1) {
-        sIdx = updatedStock.findIndex(s =>
-          (s.warehouseId || 'WH-CENTRAL').toUpperCase() === transferSourceWh.toUpperCase() &&
-          s.skuId.trim().toLowerCase() === tItem.skuId.trim().toLowerCase() &&
-          s.qty >= tItem.qty
-        );
-      }
-
-      // Priority 5: Fallback match by SKU and warehouse
-      if (sIdx === -1) {
-        sIdx = updatedStock.findIndex(s =>
-          (s.warehouseId || 'WH-CENTRAL').toUpperCase() === transferSourceWh.toUpperCase() &&
-          s.skuId.trim().toLowerCase() === tItem.skuId.trim().toLowerCase()
-        );
-      }
-
-
-
-      if (sIdx > -1) {
+      {
         const currentItem = updatedStock[sIdx];
         const newQty = Math.max(0, currentItem.qty - tItem.qty);
         const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId);
@@ -711,7 +701,7 @@ export default function SubWarehouseManager({
         targetWarehouseId: transferTargetWh,
         targetWarehouseName: targetWh.name
       });
-    });
+    }
 
     try {
       if (onExecuteTransferAtomic) {
@@ -889,10 +879,51 @@ export default function SubWarehouseManager({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Daftar Sub Gudang');
-    XLSX.writeFile(wb, `O_TWO_O_Sub_Warehouses_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `OFFLINE_DIVISION_Sub_Gudang_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // Resolve one import row to exactly one source lot in the source warehouse.
+  // ED, kode produksi and lokasi come from that lot, so the transfer never mixes lot identities.
+  type ImportRowInput = { rawSku: string; qty: number; filterEd?: string; filterPc?: string; rawLocation?: string; rawTargetLocation?: string; notes?: string };
+  const resolveImportRow = (input: ImportRowInput): (typeof importParsedItems)[number] => {
+    const normLoc = (v: string) => v.trim().toUpperCase().replace(/[-_\s]/g, '');
+    const sku = input.rawSku.trim().toUpperCase();
+    let lots = sourceStockItems.filter(s =>
+      ((s.skuId || '').trim().toUpperCase() === sku || (s.barcode || '').trim().toUpperCase() === sku) &&
+      (!input.rawLocation || normLoc(s.location || '') === normLoc(input.rawLocation)) &&
+      (!input.filterEd || normalizeDateToDmy(s.expiredDate) === input.filterEd) &&
+      (!input.filterPc || normalizeProductionCode(s.productionCode) === input.filterPc)
+    );
+    lots = [...lots].sort((a, b) => {
+      const ta = parseDmyForSort(a.expiredDate), tb = parseDmyForSort(b.expiredDate);
+      return ta - tb || a.location.localeCompare(b.location);
+    });
+    const chosen = lots.find(s => s.qty >= input.qty) || [...lots].sort((a, b) => b.qty - a.qty)[0];
+    const filters = [input.rawLocation && `lokasi ${input.rawLocation}`, input.filterEd && `ED ${input.filterEd}`, input.filterPc && `kode produksi ${input.filterPc}`].filter(Boolean).join(', ');
+    const base = { rawSku: sku, qty: input.qty, filterEd: input.filterEd, filterPc: input.filterPc, rawTargetLocation: input.rawTargetLocation || 'RACK-INBOUND', notes: input.notes || '' };
+    if (!chosen) {
+      return { ...base, rawLocation: input.rawLocation || '', rawExpDate: input.filterEd || '-', status: 'NOT_FOUND', statusMessage: `❌ Stok tidak ditemukan di gudang asal${filters ? ` (${filters})` : ''}` };
+    }
+    const lotLabel = `${chosen.location} · ED ${chosen.expiredDate}${chosen.productionCode ? ` · PC ${chosen.productionCode}` : ''}`;
+    return {
+      ...base,
+      rawSku: chosen.skuId,
+      rawLocation: chosen.location,
+      rawExpDate: chosen.expiredDate,
+      matchedStock: chosen,
+      status: chosen.qty >= input.qty ? 'VALID' : 'WARNING_QTY',
+      statusMessage: chosen.qty >= input.qty
+        ? `✓ ${lotLabel} (${formatNumber(chosen.qty)} Pcs)`
+        : `⚠️ Stok kurang di ${lotLabel} (Tersedia ${formatNumber(chosen.qty)} / Diminta ${formatNumber(input.qty)})`,
+    };
+  };
+  const parseDmyForSort = (v?: string) => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(normalizeDateToDmy(v || '') || '');
+    return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : Number.MAX_SAFE_INTEGER;
   };
 
   // Helper untuk parsing teks copy-paste ke antrean transfer
+  // Format: SKU, Qty, ED (opsional), Lokasi Asal (opsional), Catatan (opsional)
   const handleParseRawInput = (rawText: string) => {
     setImportRawText(rawText);
     if (!rawText.trim()) {
@@ -904,46 +935,15 @@ export default function SubWarehouseManager({
       const parts = line.split(/[\t,;]+/).map(p => p.trim()).filter(Boolean);
       const finalParts = parts.length >= 2 ? parts : line.split(/\s+/).map(p => p.trim()).filter(Boolean);
       const rawSku = (finalParts[0] || '').toUpperCase();
-      const rawQty = parseInt(finalParts[1] || '0', 10);
-      const rawExpDate = finalParts[2] || '';
-      const rawLocation = finalParts[3] || '';
-      const notes = finalParts.slice(4).join(' ') || '';
-
-      if (!rawSku || isNaN(rawQty) || rawQty <= 0) return null;
-
-      const candidates = sourceStockItems.filter(s => (s.skuId || '').trim().toUpperCase() === rawSku);
-      const cleanRawLoc = rawLocation ? rawLocation.trim().toUpperCase().replace(/[-_\s]/g, '') : '';
-      const exactLocMatched = cleanRawLoc ? candidates.find(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanRawLoc) : undefined;
-      const matched = exactLocMatched || candidates.find(s => s.qty >= rawQty) || candidates[0] || stock.find(s => (s.skuId || '').trim().toUpperCase() === rawSku);
-      const chosenLoc = rawLocation || matched?.location || 'RACK-STORAGE';
-      const cleanChosenLoc = chosenLoc.trim().toUpperCase().replace(/[-_\s]/g, '');
-
-      const locCandidates = candidates.filter(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanChosenLoc);
-      const locQty = locCandidates.reduce((sum, s) => sum + s.qty, 0);
-      const totalAvailableQty = candidates.reduce((sum, s) => sum + s.qty, 0);
-      const availableQty = locCandidates.length > 0 ? locQty : totalAvailableQty;
-
-      let status: 'VALID' | 'WARNING_QTY' | 'NOT_FOUND' = 'VALID';
-      let statusMessage = `✓ Stok Tersedia (${formatNumber(availableQty)} Pcs)`;
-
-      if (availableQty <= 0) {
-        status = 'NOT_FOUND';
-        statusMessage = `❌ Stok tidak tersedia di ${chosenLoc || transferSourceWh}`;
-      } else if (availableQty < rawQty) {
-        status = 'WARNING_QTY';
-        statusMessage = `⚠️ Stok kurang (Tersedia ${formatNumber(availableQty)} / Diminta ${formatNumber(rawQty)})`;
-      }
-
-      return {
+      const qty = /^\d+$/.test(finalParts[1] || '') ? Number(finalParts[1]) : NaN;
+      if (!rawSku || !Number.isSafeInteger(qty) || qty <= 0) return null;
+      return resolveImportRow({
         rawSku,
-        qty: rawQty,
-        rawExpDate: rawExpDate ? normalizeDateToDmy(rawExpDate) : (exactLocMatched?.expiredDate || matched?.expiredDate || '-'),
-        rawLocation: chosenLoc,
-        notes,
-        matchedStock: matched,
-        status,
-        statusMessage
-      };
+        qty,
+        filterEd: finalParts[2] ? normalizeDateToDmy(finalParts[2]) || finalParts[2] : undefined,
+        rawLocation: finalParts[3] || undefined,
+        notes: finalParts.slice(4).join(' '),
+      });
     }).filter(Boolean) as typeof importParsedItems;
 
     setImportParsedItems(parsed);
@@ -971,59 +971,39 @@ export default function SubWarehouseManager({
 
         const parsed = jsonRows.map((row: any) => {
           const keys = Object.keys(row);
-          const findKey = (patterns: string[]) => keys.find(k => patterns.some(p => k.toLowerCase().includes(p)));
+          const used = new Set<string>();
+          const findKey = (patterns: string[]) => {
+            const k = keys.find(key => !used.has(key) && patterns.some(p => key.toLowerCase().includes(p)));
+            if (k) used.add(k);
+            return k;
+          };
 
-          const skuKey = findKey(['sku', 'kode', 'barcode', 'item']);
+          // Most specific columns first, so looser patterns (kode, lokasi, ed) cannot grab them.
+          const pcKey = findKey(['kode produksi', 'kodeproduksi', 'production code', 'produksi']);
+          const targetLocKey = findKey(['lokasi_tujuan', 'lokasi tujuan', 'tujuan', 'target_location', 'target', 'dest']);
+          const locKey = findKey(['lokasi_asal', 'lokasi asal', 'asal', 'source_location', 'lokasi', 'location', 'rak']);
           const qtyKey = findKey(['qty', 'jumlah', 'kuantitas', 'pcs', 'banyak']);
-          const expKey = findKey(['exp', 'ed', 'kadaluarsa', 'date']);
-          const locKey = findKey(['lokasi_asal', 'asal', 'source_location', 'lokasi', 'location', 'rak']);
-          const targetLocKey = findKey(['lokasi_tujuan', 'tujuan', 'target_location', 'target', 'dest', 'ke']);
+          const expKey = findKey(['expired', 'exp', 'kadaluarsa', 'date', 'ed']);
           const notesKey = findKey(['catatan', 'keterangan', 'note']);
+          const skuKey = findKey(['sku', 'kode', 'barcode', 'item']);
 
-          const rawSku = (skuKey ? row[skuKey] : row[keys[0]] || '').toString().trim().toUpperCase();
-          const rawQtyStr = (qtyKey ? row[qtyKey] : row[keys[1]] || '0').toString().replace(/[^0-9]/g, '');
-          const qty = parseInt(rawQtyStr, 10);
-          const rawExpDate = (expKey ? row[expKey] : '').toString().trim();
-          const rawLocation = (locKey ? row[locKey] : '').toString().trim();
-          const rawTargetLocation = (targetLocKey ? row[targetLocKey] : '').toString().trim();
-          const notes = (notesKey ? row[notesKey] : '').toString().trim();
+          const rawSku = String((skuKey ? row[skuKey] : row[keys[0]]) ?? '').trim().toUpperCase();
+          const rawQtyStr = String((qtyKey ? row[qtyKey] : row[keys[1]]) ?? '').trim();
+          const qty = /^\d+$/.test(rawQtyStr) ? Number(rawQtyStr) : NaN;
+          const rawExpDate = String((expKey ? row[expKey] : '') ?? '').trim();
+          const rawPc = normalizeProductionCode(String((pcKey ? row[pcKey] : '') ?? ''));
 
-          if (!rawSku || isNaN(qty) || qty <= 0) return null;
+          if (!rawSku || !Number.isSafeInteger(qty) || qty <= 0) return null;
 
-          const candidates = sourceStockItems.filter(s => (s.skuId || '').trim().toUpperCase() === rawSku);
-          const cleanRawLoc = rawLocation ? rawLocation.trim().toUpperCase().replace(/[-_\s]/g, '') : '';
-          const exactLocMatched = cleanRawLoc ? candidates.find(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanRawLoc) : undefined;
-          const matched = exactLocMatched || candidates.find(s => s.qty >= qty) || candidates[0] || stock.find(s => (s.skuId || '').trim().toUpperCase() === rawSku);
-          const chosenLoc = rawLocation || matched?.location || 'RACK-STORAGE';
-          const cleanChosenLoc = chosenLoc.trim().toUpperCase().replace(/[-_\s]/g, '');
-
-          const locCandidates = candidates.filter(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanChosenLoc);
-          const locQty = locCandidates.reduce((sum, s) => sum + s.qty, 0);
-          const totalAvailableQty = candidates.reduce((sum, s) => sum + s.qty, 0);
-          const availableQty = locCandidates.length > 0 ? locQty : totalAvailableQty;
-
-          let status: 'VALID' | 'WARNING_QTY' | 'NOT_FOUND' = 'VALID';
-          let statusMessage = `✓ Stok Tersedia (${formatNumber(availableQty)} Pcs)`;
-
-          if (availableQty <= 0) {
-            status = 'NOT_FOUND';
-            statusMessage = `❌ Stok tidak tersedia di ${chosenLoc || transferSourceWh}`;
-          } else if (availableQty < qty) {
-            status = 'WARNING_QTY';
-            statusMessage = `⚠️ Stok kurang (Tersedia ${formatNumber(availableQty)} / Diminta ${formatNumber(qty)})`;
-          }
-
-          return {
+          return resolveImportRow({
             rawSku,
             qty,
-            rawExpDate: rawExpDate ? normalizeDateToDmy(rawExpDate) : (exactLocMatched?.expiredDate || matched?.expiredDate || '-'),
-            rawLocation: chosenLoc,
-            rawTargetLocation: rawTargetLocation || 'RACK-INBOUND',
-            notes,
-            matchedStock: matched,
-            status,
-            statusMessage
-          };
+            filterEd: rawExpDate ? normalizeDateToDmy(rawExpDate) || rawExpDate : undefined,
+            filterPc: rawPc || undefined,
+            rawLocation: String((locKey ? row[locKey] : '') ?? '').trim() || undefined,
+            rawTargetLocation: String((targetLocKey ? row[targetLocKey] : '') ?? '').trim() || undefined,
+            notes: String((notesKey ? row[notesKey] : '') ?? '').trim(),
+          });
         }).filter(Boolean) as typeof importParsedItems;
 
         setImportParsedItems(parsed);
@@ -1039,61 +1019,44 @@ export default function SubWarehouseManager({
   const handleUpdateImportItemLocation = (itemIndex: number, newLoc: string) => {
     setImportParsedItems(prev => {
       const next = [...prev];
-      if (!next[itemIndex]) return prev;
-      const item = { ...next[itemIndex] };
-      item.rawLocation = newLoc;
-
-      const candidates = sourceStockItems.filter(s => (s.skuId || '').trim().toUpperCase() === item.rawSku);
-      const cleanNewLoc = newLoc.trim().toUpperCase().replace(/[-_\s]/g, '');
-      const exactLoc = candidates.find(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanNewLoc);
-      const matched = exactLoc || candidates[0] || item.matchedStock;
-      item.matchedStock = matched;
-      if (exactLoc?.expiredDate && exactLoc.expiredDate !== '-') {
-        item.rawExpDate = exactLoc.expiredDate;
-      }
-
-      const locCandidates = candidates.filter(s => s.location.trim().toUpperCase().replace(/[-_\s]/g, '') === cleanNewLoc);
-      const locQty = locCandidates.reduce((sum, s) => sum + s.qty, 0);
-      const totalAvailableQty = candidates.reduce((sum, s) => sum + s.qty, 0);
-      const availableQty = locCandidates.length > 0 ? locQty : totalAvailableQty;
-
-      if (availableQty <= 0) {
-        item.status = 'NOT_FOUND';
-        item.statusMessage = `❌ Stok tidak tersedia di ${newLoc || transferSourceWh}`;
-      } else if (availableQty < item.qty) {
-        item.status = 'WARNING_QTY';
-        item.statusMessage = `⚠️ Stok kurang (Tersedia ${formatNumber(availableQty)} / Diminta ${formatNumber(item.qty)})`;
-      } else {
-        item.status = 'VALID';
-        item.statusMessage = `✓ Stok Tersedia (${formatNumber(availableQty)} Pcs)`;
-      }
-
-      next[itemIndex] = item;
+      const item = next[itemIndex];
+      if (!item) return prev;
+      next[itemIndex] = resolveImportRow({
+        rawSku: item.rawSku,
+        qty: item.qty,
+        filterEd: item.filterEd,
+        filterPc: item.filterPc,
+        rawLocation: newLoc,
+        rawTargetLocation: item.rawTargetLocation,
+        notes: item.notes,
+      });
       return next;
     });
   };
 
   // Masukkan item yang valid ke daftar transfer antrean
   const handleCommitImport = () => {
-    const validItems = importParsedItems.filter(item => item.status !== 'NOT_FOUND');
+    const validItems = importParsedItems.filter(item => item.status === 'VALID' && item.matchedStock);
     if (validItems.length === 0) {
       alert('Tidak ada item valid yang dapat ditambahkan.');
       return;
     }
+    const skipped = importParsedItems.length - validItems.length;
+    if (skipped > 0 && !confirm(`${skipped} baris tidak valid (stok tidak ditemukan / kurang) akan dilewati. Lanjutkan menambahkan ${validItems.length} baris valid?`)) return;
 
     const newTransferItems: InterWarehouseTransferItem[] = validItems.map(item => {
-      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(item.rawSku);
+      const pickedStock = item.matchedStock!;
+      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(pickedStock.skuId);
       const splits = calculatePackQuantities(item.qty, qtyCtnSize, qtyInnerSize);
-      const pickedStock = item.matchedStock;
 
       return {
-        skuId: pickedStock?.skuId || item.rawSku,
-        skuName: pickedStock?.skuName || `${item.rawSku} Product`,
-        expiredDate: item.rawExpDate || pickedStock?.expiredDate || '-',
-        productionCode: pickedStock?.productionCode,
-        sourceLocation: item.rawLocation || pickedStock?.location || 'RACK-STORAGE',
-        targetLocation: item.rawTargetLocation || 'RACK-INBOUND',
-        sourceStockId: pickedStock?.id,
+        skuId: pickedStock.skuId,
+        skuName: pickedStock.skuName,
+        expiredDate: pickedStock.expiredDate,
+        productionCode: pickedStock.productionCode,
+        sourceLocation: pickedStock.location,
+        targetLocation: (item.rawTargetLocation || 'RACK-INBOUND').trim().toUpperCase(),
+        sourceStockId: pickedStock.id,
         qty: item.qty,
         qtyCtn: splits.qtyCtn,
         qtyInner: splits.qtyInner,
@@ -2976,7 +2939,7 @@ export default function SubWarehouseManager({
                       Pratinjau Data Transfer ({importParsedItems.length} Baris Terdeteksi)
                     </span>
                     <span className="text-[11px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                      {importParsedItems.filter(i => i.status !== 'NOT_FOUND').length} Siap Ditambahkan
+                      {importParsedItems.filter(i => i.status === 'VALID').length} Siap Ditambahkan
                     </span>
                   </div>
 
@@ -3078,7 +3041,7 @@ export default function SubWarehouseManager({
               <span className="text-xs text-slate-400">
                 {importParsedItems.length > 0 ? (
                   <span>
-                    Valid: <strong className="text-emerald-400">{importParsedItems.filter(i => i.status !== 'NOT_FOUND').length}</strong> dari {importParsedItems.length} baris
+                    Valid: <strong className="text-emerald-400">{importParsedItems.filter(i => i.status === 'VALID').length}</strong> dari {importParsedItems.length} baris
                   </span>
                 ) : (
                   <span>Pilih file Excel atau tempel baris data untuk melihat pratinjau.</span>
@@ -3100,12 +3063,12 @@ export default function SubWarehouseManager({
                 </button>
                 <button
                   type="button"
-                  disabled={importParsedItems.filter(i => i.status !== 'NOT_FOUND').length === 0}
+                  disabled={importParsedItems.filter(i => i.status === 'VALID').length === 0}
                   onClick={handleCommitImport}
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Tambahkan ({importParsedItems.filter(i => i.status !== 'NOT_FOUND').length} SKU Valid)</span>
+                  <span>Tambahkan ({importParsedItems.filter(i => i.status === 'VALID').length} SKU Valid)</span>
                 </button>
               </div>
             </div>

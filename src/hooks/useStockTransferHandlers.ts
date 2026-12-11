@@ -379,7 +379,7 @@ export function useStockTransferHandlers({
   };
 
   // 10. Process mass internal location transfer (e.g., TRANSIT -> Rak / Antar Rak)
-  const handleBulkInternalTransfer = (items: {
+  const handleBulkInternalTransfer = async (items: {
     skuId: string;
     qty: number;
     expiredDate: string;
@@ -389,7 +389,7 @@ export function useStockTransferHandlers({
     warehouseId?: string;
     refNo?: string;
     operator?: string;
-  }[]): boolean => {
+  }[]): Promise<boolean> => {
     let updatedStock = [...stock];
     const newLogs: DccLog[] = [];
     const timestamp = new Date().toISOString();
@@ -501,7 +501,12 @@ export function useStockTransferHandlers({
       });
     }
 
-    saveStockState(updatedStock);
+    // Logs only after the stock write succeeds, so history never shows a transfer that did not happen.
+    const saved = await saveStockState(updatedStock);
+    if (!saved) {
+      alert('Transfer gagal disimpan ke server. Stok tidak berubah; muat ulang lalu coba lagi.');
+      return false;
+    }
     saveLogsState([...newLogs, ...logs]);
     return true;
   };

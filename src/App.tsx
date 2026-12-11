@@ -3318,6 +3318,7 @@ export default function App() {
                 onSelectWarehouseFilter={setActiveWarehouseFilter}
                 onNavigateToInventoryTab={() => setActiveTab('inventory')}
                 onExecuteTransferAtomic={executeTransferAtomic}
+                orderHistory={orderHistory}
               />}
             </motion.div>
           )}
