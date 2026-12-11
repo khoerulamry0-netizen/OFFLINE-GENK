@@ -17,7 +17,7 @@ on conflict (singleton) do nothing;
 
 -- 4. Default branch (the app falls back to 'CENTER')
 insert into public.branches (id, name)
-values ('CENTER', '__BRANCH_NAME__')
+values ('CENTER', 'OFFLINE DIVISION')
 on conflict (id) do nothing;
 
 -- 5. Private bucket for proof-of-delivery photos/signatures
