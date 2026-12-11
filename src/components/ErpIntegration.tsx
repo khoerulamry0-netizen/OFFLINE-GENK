@@ -64,6 +64,7 @@ export default function ErpIntegration() {
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '');
   const eventsUrl = `${supabaseUrl}/rest/v1/rpc/erp_events`;
   const stockUrl = `${supabaseUrl}/rest/v1/rpc/erp_stock`;
+  const orderUrl = `${supabaseUrl}/rest/v1/rpc/erp_create_order`;
 
   const [status, setStatus] = useState<KeyStatus | null>(null);
   const [events, setEvents] = useState<ErpEvent[]>([]);
@@ -123,6 +124,11 @@ export default function ErpIntegration() {
       `curl -X POST '${stockUrl}' \\\n  -H 'apikey: ${anonKey}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"p_api_key":"${keyForSample}"}'`,
     [stockUrl, anonKey, keyForSample]
   );
+  const curlOrder = useMemo(
+    () =>
+      `curl -X POST '${orderUrl}' \\\n  -H 'apikey: ${anonKey}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"p_api_key":"${keyForSample}","p_order":{"orderNumber":"SO-2026-0001","customerName":"Toko Maju","noPo":"PO-123","warehouseId":"WH-CENTRAL","items":[{"skuId":"SKU-A","qty":24},{"skuId":"PAKET-A","qty":2}]}}'`,
+    [orderUrl, anonKey, keyForSample]
+  );
 
   return (
     <div className="space-y-5">
@@ -131,8 +137,8 @@ export default function ErpIntegration() {
           <Link2 className="h-5 w-5 text-indigo-400" /> Integrasi ERP · Cabang {branch}
         </h2>
         <p className="mt-1 text-xs text-slate-400">
-          ERP (Accurate, Odoo, Mabang, SAP, atau middleware) mengambil data dari WMS lewat API: event order/inbound/stok dan
-          posisi stok terkini. Setiap cabang punya API key sendiri.
+          ERP (Accurate, Odoo, Mabang, SAP, atau middleware) terhubung lewat API: mengambil event order/inbound/stok dan posisi
+          stok terkini, serta mengirim order baru ke WMS. Setiap cabang punya API key sendiri.
         </p>
       </div>
 
@@ -198,6 +204,16 @@ export default function ErpIntegration() {
           </p>
           <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 text-[11px] text-emerald-200">{curlStock}</pre>
           <CopyButton text={curlStock} label="Salin contoh" />
+        </div>
+        <div className="space-y-2">
+          <div className="font-bold text-slate-100">3. ERP kirim order ke WMS</div>
+          <p>
+            Order masuk sebagai <b>Pending</b> (sama seperti Import Excel): stok dialokasikan FEFO dari stok bebas, lalu menunggu picking.
+            Paket otomatis dipecah jadi komponen. Jika stok kurang, seluruh order ditolak dengan rincian SKU yang kurang.
+            Mengirim ulang <code>orderNumber</code> yang sama aman: WMS mengembalikan order yang sudah ada (<code>duplicate: true</code>).
+          </p>
+          <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 text-[11px] text-emerald-200">{curlOrder}</pre>
+          <CopyButton text={curlOrder} label="Salin contoh" />
         </div>
         <div>
           <div className="font-bold text-slate-100">Jenis event</div>

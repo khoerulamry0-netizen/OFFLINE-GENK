@@ -111,6 +111,23 @@ test('ERP API migration exposes only the two key-protected RPCs to anon', () => 
   assert.equal((sql.match(/exception when others then(?:\s*--[^\n]*)?\s+raise warning/g) || []).length, 2);
 });
 
+test('ERP order endpoint: key-protected, all-or-nothing, idempotent, bundle-aware', () => {
+  const sql = readFileSync('supabase/migrations/20261211140000_erp_order_api.sql', 'utf8');
+  const anonGrants = [...sql.matchAll(/grant execute on function ([\w.]+)\([^)]*\) to anon/g)].map(m => m[1]);
+  assert.deepEqual(anonGrants, ['public.erp_create_order']);
+  assert.match(sql, /v_branch text := wms_private\.erp_branch_for_key\(p_api_key\)/);
+  assert.match(sql, /pg_advisory_xact_lock\(hashtextextended\('write-branch:' \|\| v_branch, 0\)\)/);
+  // Shortage check happens before the first insert.
+  assert.ok(sql.indexOf("raise exception 'Stok tersedia tidak cukup") < sql.indexOf("insert into public.wms_documents(branch_id, collection_name, document_id, payload)\n    values (v_branch, 'orders'"));
+  assert.match(sql, /'status', 'Pending', 'stockDeducted', false, 'picked', false/);
+  assert.match(sql, /'duplicate', true/);
+  assert.match(sql, /bundleComponents/);
+  assert.match(sql, /order by wms_private\.erp_ed_sort\(d\.payload->>'expiredDate'\) nulls last/);
+  const definers = sql.match(/security definer[^\n]*/g) || [];
+  assert.ok(definers.length >= 2 && definers.every(l => /set search_path = ''/.test(l)));
+  assert.match(readFileSync('src/components/ErpIntegration.tsx', 'utf8'), /rest\/v1\/rpc\/erp_create_order/);
+});
+
 test('ERP menu is admin-only and visible in production', () => {
   const shell = readFileSync('src/components/AppShell.tsx', 'utf8');
   assert.match(shell, /id: 'erp-integration', label: t\('nav\.erpIntegration'\), icon: Link2, roles: management/);
