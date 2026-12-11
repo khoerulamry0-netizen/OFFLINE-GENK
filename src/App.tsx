@@ -1812,12 +1812,13 @@ export default function App() {
   // STOCK OPERATIONS
 
   // 1. Update/Edit existing stock list manually
-  const handleUpdateStock = (updatedStock: StockItem[]) => {
-    const savePromise = saveStockState(updatedStock);
+  const handleUpdateStock = async (updatedStock: StockItem[]): Promise<boolean> => {
+    const saved = await saveStockState(updatedStock);
+    if (!saved) return false;
 
     // Register a log of adjustment
     const logItem: DccLog = {
-      id: `log_adj_${Date.now()}`,
+      id: `log_adj_${crypto.randomUUID()}`,
       timestamp: new Date().toISOString(),
       type: 'ADJUSTMENT',
       skuId: updatedStock.length === 0 ? 'CLEAR_ALL' : 'MULTI',
@@ -1830,8 +1831,8 @@ export default function App() {
         : 'Operator melakukan penyesuaian rincian baris stok',
       user: currentUser?.fullName || 'Admin Operator'
     };
-    saveLogsState([logItem, ...logs]);
-    return savePromise;
+    saveLogsState([logItem, ...logsRef.current]);
+    return true;
   };
 
   const stockEditLock = useRef(false);
@@ -1952,10 +1953,13 @@ export default function App() {
     const catalogMatch = catalogRef.current.find(c => normalizeSkuKey(c.skuId) === cleanSku);
     const resolvedSkuName = resolvePreferredSkuName(cleanSku, newItem.skuName, getCatalogItemName(catalogMatch));
     const normalizedEd = normalizeDateToDmy(newItem.expiredDate);
+    const cleanLocation = String(newItem.location || '').trim().toUpperCase().replace(/^RAK KAYU$/, 'RACK DISPLAY');
+    if (!cleanSku || !cleanLocation) throw new Error('SKU dan lokasi wajib diisi.');
     const sanitizedItem = {
       ...newItem,
       skuId: cleanSku || newItem.skuId,
       skuName: resolvedSkuName,
+      location: cleanLocation,
       expiredDate: normalizedEd,
       productionCode: normalizeProductionCode(newItem.productionCode) || undefined,
       qty: sanitizedQty
@@ -1998,11 +2002,11 @@ export default function App() {
       skuId: cleanSku || newItem.skuId,
       skuName: resolvedSkuName,
       locationFrom: 'Staging Inbound',
-      locationTo: newItem.location,
-      qty: newItem.qty,
+      locationTo: cleanLocation,
+      qty: sanitizedQty,
       expiredDate: sanitizedItem.expiredDate,
       ...(sanitizedItem.productionCode ? { productionCode: sanitizedItem.productionCode } : {}),
-      description: `Penerimaan inbound barang baru ke lokasi ${newItem.location}`,
+      description: `Penerimaan inbound barang baru ke lokasi ${cleanLocation}`,
       warehouseId: sanitizedItem.warehouseId || 'WH-CENTRAL',
       warehouseName: sanitizedItem.warehouseName,
       user: currentUser?.fullName || 'WMS Inbound'
@@ -2123,9 +2127,9 @@ export default function App() {
   };
 
   // 3. Delete a stock row completely
-  const handleDeleteStockItem = (id: string) => {
+  const handleDeleteStockItem = async (id: string): Promise<boolean> => {
     const deletedItem = stock.find(item => item.id === id || getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId, item.productionCode) === id);
-    if (!deletedItem) return;
+    if (!deletedItem) return false;
 
     const sourceCanonicalId = getCanonicalStockId(deletedItem.skuId, deletedItem.expiredDate, deletedItem.location, deletedItem.warehouseId || 'WH-CENTRAL', deletedItem.productionCode);
     const activeOrdersForBatch = orderHistoryRef.current.filter(
@@ -2137,15 +2141,18 @@ export default function App() {
       alert(
         `Tidak dapat menghapus baris stok ini karena sedang terikat pada ${orderRefs.length || activeOrdersForBatch.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
       );
-      return;
+      return false;
     }
 
-    const filtered = stock.filter(item => item.id !== deletedItem.id);
-    saveStockState(filtered);
+    const filtered = stockRef.current.filter(item => item.id !== deletedItem.id);
+    if (!await saveStockState(filtered)) {
+      alert('Penghapusan stok gagal disimpan ke server. Data tidak berubah; muat ulang lalu coba lagi.');
+      return false;
+    }
 
     // Append log
     const logItem: DccLog = {
-      id: `log_del_${Date.now()}`,
+      id: `log_del_${crypto.randomUUID()}`,
       timestamp: new Date().toISOString(),
       type: 'ADJUSTMENT',
       skuId: deletedItem.skuId,
@@ -2153,10 +2160,14 @@ export default function App() {
       locationFrom: deletedItem.location,
       locationTo: 'Dihapus',
       qty: deletedItem.qty,
+      expiredDate: deletedItem.expiredDate,
+      ...(deletedItem.productionCode ? { productionCode: deletedItem.productionCode } : {}),
+      warehouseId: deletedItem.warehouseId || 'WH-CENTRAL',
       description: `Penghapusan baris stok di lokasi ${deletedItem.location}`,
       user: currentUser?.fullName || 'Super Admin'
     };
-    saveLogsState([logItem, ...logs]);
+    saveLogsState([logItem, ...logsRef.current]);
+    return true;
   };
 
   // 4. Process validated outbound list (both standard & bulk)

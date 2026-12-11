@@ -5,6 +5,7 @@ import StockPurge from './StockPurge';
 import ModalFrame from './ModalFrame';
 import {getActiveBranch} from '../supabase';
 import {getStockStatus,isStockPickable,normalizeProductionCode} from '../utils/calculations';
+import {findLockedStockViolations,keepOtherWarehouses,lotCanonicalId,sameWarehouse} from '../utils/stockImportGuard';
 import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useMemo } from 'react';
 import { StockItem, DccLog, OutboundItem, Warehouse, CatalogItem } from '../types';
@@ -89,10 +90,10 @@ interface InventoryListProps {
   stock: StockItem[];
   catalog?: CatalogItem[];
   onSyncImportedNamesToCatalog?: (items: Array<{ skuId: string; skuName: string; qtyCtnSize: number; qtyInnerSize: number }>) => Promise<void>;
-  onUpdateStock: (updated: StockItem[]) => void | Promise<boolean>;
+  onUpdateStock: (updated: StockItem[]) => boolean | Promise<boolean>;
   onEditStockItem?: (newItem: StockItem, oldItem: StockItem) => Promise<boolean> | boolean;
   onAddStockItem: (newItem: Omit<StockItem, 'id' | 'totalQtySku'>) => Promise<boolean>;
-  onDeleteStockItem: (id: string) => void;
+  onDeleteStockItem: (id: string) => void | boolean | Promise<boolean>;
   userRole?: string;
   currentUser?: { username: string; role: string; fullName: string } | null;
   logs?: DccLog[];
@@ -401,7 +402,7 @@ export default function InventoryList({
         skuName: resolvePreferredSkuName(normSku, rawSkuName, getCatalogItemName(catMatch)),
         expiredDate: (expiredDate && expiredDate !== '-') ? expiredDate : 'No Expired',
         productionCode: normalizeProductionCode(getColStr(headerIdxs.productionCode)) || undefined,
-        location: rawLocation || 'STAGE-01',
+        location: (rawLocation.trim() || 'STAGE-01').replace(/^RAK KAYU$/, 'RACK DISPLAY'),
         qty: isNaN(qty) ? 0 : qty,
         qtyCtnSize,
         qtyInnerSize,
@@ -529,16 +530,19 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     }
     const validRows = [...groupedRows.values()];
     const total=validRows.reduce((sum,row)=>sum+row.qty,0);
-    if(!window.confirm('Cabang '+getActiveBranch()+' · '+validRows.length+' baris lokasi · '+new Set(validRows.map(r=>r.skuId)).size+' SKU unik · '+total.toLocaleString('id-ID')+' pcs. Mode '+importMode+'. Lanjutkan impor?'))return;
-    if(importMode==='replace'&&window.prompt('Ketik GANTI '+getActiveBranch()+' untuk mengganti seluruh stok cabang aktif.')!=='GANTI '+getActiveBranch())return;
+    const targetLabel=warehouses.find(w=>sameWarehouse(w.id,targetWarehouseId))?.name||(targetWarehouseId==='WH-CENTRAL'?'Gudang Pusat':targetWarehouseId);
+    const invalidCount=parsedImportRows.length-parsedImportRows.filter(r=>r.isValid).length;
+    const modeLabel=importMode==='merge'?'Gabungkan (qty ditambahkan)':importMode==='overwrite'?'Perbarui (qty diganti)':'Gantikan seluruh stok gudang tujuan';
+    if(!window.confirm('Cabang '+getActiveBranch()+' · Gudang tujuan: '+targetLabel+'\n'+validRows.length+' baris lokasi · '+new Set(validRows.map(r=>r.skuId)).size+' SKU unik · '+total.toLocaleString('id-ID')+' pcs.\nMode: '+modeLabel+'.'+(invalidCount>0?'\n'+invalidCount+' baris tidak valid akan DILEWATI.':'')+'\nLanjutkan impor?'))return;
+    if(importMode==='replace'&&window.prompt('Ketik GANTI '+getActiveBranch()+' untuk mengganti seluruh stok '+targetLabel+'.')!=='GANTI '+getActiveBranch())return;
     stockWriteLock.current=true;setStockWriteBusy(true);
     try {
     let nextStockState: StockItem[] = [];
     const targetWarehouseName = warehouses.find(w => w.id === targetWarehouseId)?.name;
 
     if (importMode === 'replace') {
-      // Overwrite entirely
-      nextStockState = validRows.map(item => {
+      // Replace only the target warehouse; other warehouses in the branch are kept as they are.
+      nextStockState = [...keepOtherWarehouses(stock, targetWarehouseId), ...validRows.map(item => {
         const splits = calculatePackQuantities(item.qty, item.qtyCtnSize, item.qtyInnerSize);
         const status = getExpiredStatus(item.expiredDate);
         return {
@@ -559,14 +563,15 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
           warehouseId: targetWarehouseId,
           ...(targetWarehouseName ? { warehouseName: targetWarehouseName } : {})
         };
-      });
+      })];
     } else {
       // Merge or overwrite matches
       const currentStockClone: StockItem[] = JSON.parse(JSON.stringify(stock));
 
       validRows.forEach(item => {
         const targetId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, targetWarehouseId, item.productionCode);
-        const existingIdx = currentStockClone.findIndex(s => s.id === targetId);
+        // Match on the lot identity, not the raw id, so legacy ids are updated instead of duplicated.
+        const existingIdx = currentStockClone.findIndex(s => s.id === targetId || lotCanonicalId(s) === targetId);
 
         if (existingIdx > -1) {
           const catMatch = catalogMap.get(normalizeSkuKey(item.skuId));
@@ -632,6 +637,12 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
       totalQtySku: skuTotals[item.skuId] || item.qty
     }));
 
+    const lockViolations = findLockedStockViolations(stock, finalStockState, lockedStockSummary.byCanonicalId);
+    if (lockViolations.length > 0) {
+      const lines = lockViolations.slice(0, 8).map(v => '• ' + v.skuId + ' @ ' + v.location + ': dialokasikan ' + v.lockedQty + ' pcs, hasil impor ' + v.nextQty + ' pcs').join('\n');
+      throw Error('Impor dibatalkan: ' + lockViolations.length + ' lot akan turun di bawah qty yang sudah dialokasikan ke order menunggu picking.\n' + lines + (lockViolations.length > 8 ? '\n…' : '') + '\nSelesaikan atau batalkan order tersebut, atau sesuaikan qty di file impor.');
+    }
+
     if(await onUpdateStock(finalStockState)===false)throw Error('Stok belum tersimpan. Muat ulang data dan periksa pesan kesalahan.');
     if (onSyncImportedNamesToCatalog) {
       await onSyncImportedNamesToCatalog(validRows);
@@ -643,7 +654,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     setImportConfirmModal({
       isOpen: true,
       title: 'Import Data Stok Berhasil!',
-      message: `✓ Sukses! Berhasil memproses dan mengimpor ${validRows.length} baris data stok secara real-time ke dalam sistem gudang.`,
+      message: `✓ Sukses! ${validRows.length} baris stok diimpor ke ${targetLabel}.`,
       warningType: 'success',
       confirmText: 'OK, SELESAI',
       showCancel: false,
@@ -680,7 +691,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
       setImportConfirmModal({
         isOpen: true,
         title: 'Konfirmasi Gantikan Seluruh Data',
-        message: `PERINGATAN SANGAT PENTING:\nAnda memilih mode 'Gantikan Seluruh Data'.\nMode ini akan MENGHAPUS SEMUA ${stock.length} BARIS STOK LAMA di gudang dan menggantinya HANYA dengan ${validRows.length} baris data import baru ini!\n\nApakah Anda YAKIN ingin melanjutkan?`,
+        message: `PERINGATAN SANGAT PENTING:\nAnda memilih mode 'Gantikan Seluruh Data'.\nMode ini akan MENGHAPUS SEMUA ${stock.filter(s => sameWarehouse(s.warehouseId, selectedWarehouse && selectedWarehouse !== 'ALL' ? selectedWarehouse : 'WH-CENTRAL')).length} BARIS STOK LAMA di gudang ${selectedWarehouse && selectedWarehouse !== 'ALL' ? (warehouses.find(w => sameWarehouse(w.id, selectedWarehouse))?.name || selectedWarehouse) : 'Gudang Pusat'} dan menggantinya HANYA dengan ${validRows.length} baris data import baru ini. Stok gudang lain tidak disentuh.\n\nApakah Anda YAKIN ingin melanjutkan?`,
         warningType: 'danger',
         confirmText: 'OK, YA GANTIKAN & IMPORT',
         showCancel: true,
@@ -941,6 +952,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
       ? formTotalQty 
       : calculateTotalFromPacks(formQtyCtn, formQtyInner, formQtyLoose, formCtnSize, formInnerSize);
 
+    if (stockWriteLock.current) return;
+    if (!Number.isSafeInteger(calculatedQty) || calculatedQty < 0) { alert('Jumlah stok harus bilangan bulat positif atau nol.'); return; }
+    if (!(formSkuId || '').trim() || !(formLocation || '').trim()) { alert('SKU dan lokasi wajib diisi.'); return; }
     const calculatedSplits = calculatePackQuantities(calculatedQty, formCtnSize, formInnerSize);
     const normalizedEd = normalizeDateToDmy(formExpiredDate) || 'No Expired';
     const calculatedStatus = getExpiredStatus(normalizedEd);
@@ -995,7 +1009,10 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     };
 
     if (onEditStockItem) {
-      if (!await onEditStockItem(updatedItem, editingItem)) return;
+      stockWriteLock.current = true; setStockWriteBusy(true);
+      try {
+        if (!await onEditStockItem(updatedItem, editingItem)) return;
+      } finally { stockWriteLock.current = false; setStockWriteBusy(false); }
     } else {
       const oldWh = editingItem.warehouseId || 'WH-CENTRAL';
       const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh, editingItem.productionCode);
@@ -1019,7 +1036,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
       } else {
         updatedStock.unshift(updatedItem);
       }
-      onUpdateStock(updatedStock);
+      if (!await onUpdateStock(updatedStock)) { alert('Perubahan stok gagal disimpan. Form tetap terbuka.'); return; }
     }
 
     setIsEditModalOpen(false);
@@ -1544,7 +1561,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
         <InventoryStockTable catalogMap={catalogMap} stock={paginatedStock} summaryStock={summaryStock} matchedStock={filteredStock} locked={lockedStockSummary} scopeLabel={selectedWarehouse === 'ALL' ? 'semua gudang di cabang aktif' : (warehouses.find(w => w.id.toUpperCase() === selectedWarehouse.toUpperCase())?.name || selectedWarehouse)} isAdmin={isAdmin}
           onHistory={item => {setSelectedHistorySkuId(item.skuId);setSelectedHistorySkuName(item.skuName);setIsHistoryModalOpen(true);setActiveHistoryTab('all');}}
           onPrint={handlePrintCard} onEdit={handleOpenEditModal}
-          onDelete={item => {if(confirm(`Apakah Anda yakin ingin menghapus stok SKU ${item.skuId} di lokasi ${item.location}?`))onDeleteStockItem(item.id);}} />
+          onDelete={item => {if(stockWriteLock.current)return;if(!confirm(`Apakah Anda yakin ingin menghapus stok SKU ${item.skuId} di lokasi ${item.location}${item.productionCode?` (Kode Produksi ${item.productionCode})`:''}, ${item.qty} pcs?`))return;stockWriteLock.current=true;setStockWriteBusy(true);Promise.resolve(onDeleteStockItem(item.id)).finally(()=>{stockWriteLock.current=false;setStockWriteBusy(false);});}} />
 
         {/* Pagination & Footer Controls */}
         <div className="bg-[#11141B] px-4 py-3 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
@@ -2324,7 +2341,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                     />
                     <div>
                       <p className="font-bold text-xs text-rose-400">Gantikan Seluruh Data</p>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Hapus seluruh stok di gudang dan gantikan dengan data ini.</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">Hapus seluruh stok di gudang tujuan dan gantikan dengan data ini. Gudang lain tidak berubah.</p>
                     </div>
                   </label>
                 </div>
@@ -2392,8 +2409,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                       <li><strong>3. Expired Date</strong> (Format DD/MM/YYYY atau -)</li>
                       <li><strong>4. Location</strong> (Nama rak, e.g. E1-01-01)</li>
                       <li><strong>5. Qty</strong> (Wajib, angka positif)</li>
-                      <li><strong>6. Qty/Ctn Size</strong> (Opsional, bawaan 720)</li>
-                      <li><strong>7. Qty/Inner Size</strong> (Opsional, bawaan 12)</li>
+                      <li><strong>6. Qty/Ctn Size</strong> (Opsional, bawaan dari Katalog Produk)</li>
+                      <li><strong>7. Qty/Inner Size</strong> (Opsional, bawaan dari Katalog Produk)</li>
+                      <li><strong>8. Kode Produksi</strong> (Opsional)</li>
                     </ul>
 
                     <div className="pt-2 space-y-2">
