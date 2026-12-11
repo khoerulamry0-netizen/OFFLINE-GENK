@@ -17,7 +17,7 @@ export function prepareOutboundCreation(stock:StockItem[],history:OutboundItem[]
  return {draft,orders:planned.orders.map(o=>({...o,completedAt:draft?undefined:new Date().toISOString(),pickedAt:draft?undefined:o.pickedAt,status:draft?'Pending':'Completed',picked:!draft,isPicked:!draft,stockDeducted:!draft,scanned:!draft} as OutboundItem)),
   stock:planned.changedStock.map(s=>draft?{...stock.find(old=>old.id===s.id)!}:s)};
 }
-const allocationKey=(o:OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId);
+const allocationKey=(o:OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId,o.productionCode);
 const deducted=(o:OutboundItem)=>o.stockDeducted===true||(o.stockDeducted===undefined&&(o.status==='Completed'||!!o.picked||!!o.isPicked));
 export function prepareOrderEdits(stock:StockItem[],history:OutboundItem[],edits:{updated:OutboundItem;original:OutboundItem}[]){
  if(!edits.length||new Set(edits.map(e=>e.original.id)).size!==edits.length)throw new Error('Daftar edit kosong atau berulang.');
@@ -33,7 +33,7 @@ export function prepareOrderEdits(stock:StockItem[],history:OutboundItem[],edits
   const moved=allocationKey(next)!==allocationKey(live)||next.qty!==live.qty;
   if(deducted(live)&&moved)throw new Error('Stok order sudah dipotong. Qty, lokasi, dan kedaluwarsa dikunci. Gunakan pembatalan beralasan dan buat order baru setelah koreksi stok.');
   if(!deducted(live)){
-   const matches=pool.filter(s=>getCanonicalStockId(s.skuId,s.expiredDate,s.location,s.warehouseId)===allocationKey(next));
+   const matches=pool.filter(s=>getCanonicalStockId(s.skuId,s.expiredDate,s.location,s.warehouseId,s.productionCode)===allocationKey(next));
    if(matches.length!==1||matches[0].qty<next.qty)throw new Error('Stok bebas untuk alokasi order yang diedit tidak cukup atau tidak valid.');
    matches[0].qty-=next.qty;
   }

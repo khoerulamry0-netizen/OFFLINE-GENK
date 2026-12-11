@@ -81,6 +81,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
   const [newItemName, setNewItemName] = useState('');
   const [newItemLoc, setNewItemLoc] = useState('');
   const [newItemEd, setNewItemEd] = useState('NO EXP');
+  const [newItemPc, setNewItemPc] = useState('');
   const [newItemQty, setNewItemQty] = useState('1');
   const [rackInput, setRackInput] = useState('');
   const [rack, setRack] = useState('');
@@ -248,6 +249,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
       'SKU ID': r.skuId,
       'Nama Barang': r.skuName,
       'ED': r.expiredDate,
+      'Kode Produksi': r.productionCode || '',
       'Stok Sistem': r.systemQty,
       'Stok Fisik': r.physicalQty,
       'Selisih': r.difference,
@@ -333,13 +335,15 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
     }
     const cleanLoc = (newItemLoc.trim() || rack || 'UMUM').toUpperCase();
     const cleanEd = newItemEd.trim() || 'NO EXP';
+    const cleanPc = newItemPc.trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64);
     const newRow: StockItem = {
-      id: `${ZERO_PREFIX}${cleanSku}::${cleanLoc}::${cleanEd}`,
+      id: `${ZERO_PREFIX}${cleanSku}::${cleanLoc}::${cleanEd}${cleanPc ? `::${cleanPc}` : ''}`,
       skuId: cleanSku,
       skuName: cleanName,
       brand: selectedBrand || 'Tanpa Brand',
       barcode: cleanBarcode || undefined,
       expiredDate: cleanEd,
+      ...(cleanPc ? { productionCode: cleanPc } : {}),
       location: cleanLoc,
       qty: 0,
       totalQtySku: 0,
@@ -359,6 +363,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
     setNewItemName('');
     setNewItemLoc('');
     setNewItemEd('NO EXP');
+    setNewItemPc('');
     setNewItemQty('1');
     setShowNewItemForm(false);
     setMessage(`Barang baru ${cleanSku} (${cleanName}) masuk draf hitung (${qtyNum} pcs).`);
@@ -408,6 +413,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
       return {
         id: crypto.randomUUID(), timestamp, operator,
         skuId: row.skuId.trim().toUpperCase(), skuName: row.skuName.trim() || row.skuId.trim().toUpperCase(), brand: getRowBrand(row), barcode: row.barcode, location: cleanLocation, expiredDate: cleanEd,
+        ...(row.productionCode ? { productionCode: row.productionCode } : {}),
         systemQty: row.qty, physicalQty: qty, difference: qty - row.qty,
         status: qty === row.qty ? 'MATCH' : qty > row.qty ? 'PLUS' : 'MINUS',
         notes: isBrandMode
@@ -546,7 +552,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
                         <td className="p-2">{r.location}</td>
                         <td className="p-2 font-mono font-semibold">{r.skuId}</td>
                         <td className="p-2">{r.skuName}</td>
-                        <td className="p-2 whitespace-nowrap">{r.expiredDate}</td>
+                        <td className="p-2 whitespace-nowrap">{r.expiredDate}{r.productionCode && <small className="block">PC {r.productionCode}</small>}</td>
                         <td className="p-2">{r.systemQty}</td>
                         <td className="p-2">{r.physicalQty}</td>
                         <td className={'p-2 font-bold ' + (r.difference > 0 ? 'text-blue-600' : r.difference < 0 ? 'text-rose-600' : 'text-emerald-600')}>
@@ -650,7 +656,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
             <option value="">Pilih barang dan ED</option>
             {matching.map(row => (
               <option key={row.id} value={row.id}>
-                {row.skuId} · {row.skuName} · {row.expiredDate} · {row.location}{row.qty === 0 ? ' [Stok 0]' : ''}{counts[row.id] ? ' ✓' : ''}
+                {row.skuId} · {row.skuName} · {row.expiredDate}{row.productionCode ? ` · PC ${row.productionCode}` : ''} · {row.location}{row.qty === 0 ? ' [Stok 0]' : ''}{counts[row.id] ? ' ✓' : ''}
               </option>
             ))}
           </select>
@@ -695,6 +701,10 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
                     value={dmyToIsoInput(newItemEd)}
                     onChange={e => setNewItemEd(isoInputToDmy(e.target.value))}
                   />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Kode Produksi (opsional)
+                  <input className="rounded border p-2 uppercase" maxLength={64} placeholder="Kosongkan jika tidak ada" value={newItemPc} onChange={e => setNewItemPc(e.target.value.toUpperCase())} />
                 </label>
                 <label className="grid gap-1 text-sm">
                   Qty Fisik (pcs) *
@@ -878,7 +888,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
         <div className="overflow-x-auto"><table className="w-full text-left">
           <thead><tr>{['Rak', 'SKU', 'ED', 'Sistem', 'Fisik', 'Selisih'].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead>
           <tbody>{records.map(record => <tr key={record.id} className="border-t">
-            <td className="p-2">{record.location}</td><td className="p-2">{record.skuId || record.skuName}{!record.skuId && <small className="block">{record.notes}</small>}</td><td className="p-2">{record.expiredDate}</td>
+            <td className="p-2">{record.location}</td><td className="p-2">{record.skuId || record.skuName}{!record.skuId && <small className="block">{record.notes}</small>}</td><td className="p-2">{record.expiredDate}{record.productionCode && <small className="block">PC {record.productionCode}</small>}</td>
             <td className="p-2">{record.systemQty}</td><td className="p-2">{record.physicalQty}</td><td className="p-2">{record.difference}</td>
           </tr>)}</tbody>
         </table></div>

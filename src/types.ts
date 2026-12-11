@@ -9,6 +9,7 @@ export interface StockItem {
   brand?: string;
   barcode?: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   location: string;
   qty: number;
   totalQtySku: number; // total quantity across all locations
@@ -55,6 +56,7 @@ export interface OutboundItem {
   skuName: string;
   brand?: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   qty: number;
   location: string;
   timestamp: string;
@@ -126,6 +128,7 @@ export interface DccLog {
   description: string;
   user: string;
   expiredDate?: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   warehouseId?: string;
   warehouseName?: string;
   targetWarehouseId?: string;
@@ -157,6 +160,7 @@ export interface PhysicalAuditItem {
   skuName: string;
   location: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   systemQty: number;
   physicalQty: number;
   difference: number; // physicalQty - systemQty
@@ -215,6 +219,7 @@ export interface ReturnItem {
   skuId: string;
   skuName: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   qty: number;
   customerName: string;
   batchNumber: string;
@@ -258,6 +263,7 @@ export interface InboundReceiptItem {
   barcode?: string;
   uom?: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   expectedQty?: number;
   actualQty?: number;
   acceptedQty?: number;
@@ -331,7 +337,7 @@ export function isStockItem(value: unknown): value is StockItemInput {
     && isOptionalNonNegativeInteger(value.qtyLoose)
     && (value.status == null || typeof value.status === 'string')
     && (value.__wms_revision === undefined || (Number.isSafeInteger(value.__wms_revision) && typeof value.__wms_revision === 'number' && value.__wms_revision >= 0))
-    && hasOptionalStringFields(value, ['brand', 'barcode', 'warehouseId', 'warehouseName']);
+    && hasOptionalStringFields(value, ['brand', 'barcode', 'warehouseId', 'warehouseName', 'productionCode']);
 }
 
 export function isInboundReceiptItem(value: unknown): value is InboundReceiptItem {
@@ -341,7 +347,7 @@ export function isInboundReceiptItem(value: unknown): value is InboundReceiptIte
   return stringFields.every((field) => typeof value[field] === 'string')
     && isFiniteNumber(value.receivedQty)
     && (value.status === 'OUTSTANDING' || value.status === 'RECEIVED' || value.status === 'PUTAWAY' || value.status === 'QC_HOLD')
-    && hasNullableOptionalStringFields(value, ['notes', 'batchNumber']);
+    && hasNullableOptionalStringFields(value, ['notes', 'batchNumber', 'productionCode']);
 }
 
 export type BatchShippingStatus = 'BELUM_TERKIRIM' | 'DALAM_PENGIRIMAN' | 'SUDAH_TERKIRIM';
@@ -353,6 +359,7 @@ export interface BatchItemDetail {
   qty: number;
   location?: string;
   expiredDate?: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   orderNumber?: string;
   referenceNumber?: string;
 }
@@ -441,6 +448,7 @@ export interface InterWarehouseTransferItem {
   skuId: string;
   skuName: string;
   expiredDate: string;
+  productionCode?: string; // optional kode produksi (lot), part of stock identity like expiredDate
   sourceLocation: string;
   targetLocation?: string;
   sourceStockId?: string;

@@ -13,9 +13,9 @@ export interface MabangDistributionScreenProps {
   distBasketInput: string;
   distBasketInputRef: React.RefObject<HTMLInputElement>;
   distBoundBasket: string;
-  distConsolidatedItems: { skuId: string; skuName: string; warehouseId?: string; location: string; expiredDate?: string; totalQty: number; orderRefs: string[]; items: OutboundItem[]; }[];
+  distConsolidatedItems: { skuId: string; skuName: string; warehouseId?: string; location: string; expiredDate?: string; productionCode?: string; totalQty: number; orderRefs: string[]; items: OutboundItem[]; }[];
   distDisplayImages: boolean;
-  distDisplayItems: { skuId: string; skuName: string; warehouseId?: string; location: string; expiredDate?: string; totalQty: number; orderRefs: string[]; items: OutboundItem[]; }[];
+  distDisplayItems: { skuId: string; skuName: string; warehouseId?: string; location: string; expiredDate?: string; productionCode?: string; totalQty: number; orderRefs: string[]; items: OutboundItem[]; }[];
   distHideCompleted: boolean;
   distNotification: { type: "success" | "error" | "info"; message: string; };
   distPickedCounts: { [skuKey: string]: number; };
@@ -36,7 +36,7 @@ export interface MabangDistributionScreenProps {
   handleStartNextBatch: () => void;
   isBindingBasket: boolean;
   isPickerRole: boolean;
-  pickingLotKey: (item: { skuId: string; location?: string; expiredDate?: string; warehouseId?: string; }) => string;
+  pickingLotKey: (item: { skuId: string; location?: string; expiredDate?: string; warehouseId?: string; productionCode?: string; }) => string;
   playBuzzer: (isSuccess: boolean) => void;
   setDistBasketInput: React.Dispatch<React.SetStateAction<string>>;
   setDistDisplayImages: React.Dispatch<React.SetStateAction<boolean>>;
@@ -536,6 +536,7 @@ export default function MabangDistributionScreen({
                                 <div className="text-[11px] text-slate-500 mt-0.5">
                                   Tersedia di rak: <span className="font-bold text-slate-700">{stock.filter(item => pickingLotKey(item) === key && isStockPickable(item)).reduce((total, item) => total + Number(item.qty || 0), 0)} pcs</span>
                                   {grp.expiredDate && ` • Exp: ${grp.expiredDate}`}
+                                  {grp.productionCode && ` • PC: ${grp.productionCode}`}
                                 </div>
                               </div>
                             </div>

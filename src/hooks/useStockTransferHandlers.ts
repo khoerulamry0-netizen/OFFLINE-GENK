@@ -1,6 +1,6 @@
 import type { DccLog, OutboundItem, StockItem, UserAccount } from '../types';
 import type { StockForcePushSnapshot } from '../utils/stockForcePushSafety';
-import { calculatePackQuantities, getExpiredStatus, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getLockedStockSummary } from '../utils/calculations';
+import { calculatePackQuantities, getExpiredStatus, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getLockedStockSummary, normalizeProductionCode } from '../utils/calculations';
 
 /** Extracted from App.tsx: same handlers, with the state they use passed in. */
 export interface UseStockTransferHandlersDeps {
@@ -26,14 +26,16 @@ export function useStockTransferHandlers({
     fromLoc: string, 
     toLoc: string, 
     qtyToMove: number, 
-    expiredDate: string
+    expiredDate: string,
+    productionCode?: string
   ): boolean => {
     const normalizedEd = normalizeDateToDmy(expiredDate);
-    const sourceId = getCanonicalStockId(skuId, normalizedEd, fromLoc);
-    const targetId = getCanonicalStockId(skuId, normalizedEd, toLoc);
+    const pc = normalizeProductionCode(productionCode);
+    const sourceId = getCanonicalStockId(skuId, normalizedEd, fromLoc, undefined, pc);
+    const targetId = getCanonicalStockId(skuId, normalizedEd, toLoc, undefined, pc);
 
     const updatedStock = [...stock];
-    const sourceIdx = findStockIndex(updatedStock, skuId, normalizedEd, fromLoc, sourceId);
+    const sourceIdx = findStockIndex(updatedStock, skuId, normalizedEd, fromLoc, sourceId, undefined, pc);
 
     if (sourceIdx === -1 || updatedStock[sourceIdx].qty < qtyToMove) {
       alert('Stok asal tidak mencukupi untuk ditransfer.');
@@ -55,7 +57,7 @@ export function useStockTransferHandlers({
     };
 
     // 2. Add to target
-    const targetIdx = findStockIndex(updatedStock, skuId, normalizedEd, toLoc, targetId);
+    const targetIdx = findStockIndex(updatedStock, skuId, normalizedEd, toLoc, targetId, undefined, pc);
     if (targetIdx > -1) {
       const tarItem = updatedStock[targetIdx];
       const tarNewQty = tarItem.qty + qtyToMove;
@@ -79,6 +81,7 @@ export function useStockTransferHandlers({
         skuId,
         skuName: srcItem.skuName,
         expiredDate: normalizedEd,
+        productionCode: pc || undefined,
         location: toLoc,
         qty: qtyToMove,
         qtyCtnSize: srcItem.qtyCtnSize,
@@ -103,6 +106,8 @@ export function useStockTransferHandlers({
       locationFrom: fromLoc,
       locationTo: toLoc,
       qty: qtyToMove,
+      expiredDate: normalizedEd,
+      ...(pc ? { productionCode: pc } : {}),
       description: `Pemindahan rak internal: dari ${fromLoc} ke ${toLoc}`,
       user: currentUser?.fullName || 'Operator'
     };
@@ -119,11 +124,13 @@ export function useStockTransferHandlers({
     targetLocation: string,
     sourceExternal: string,
     refNo: string,
-    operator: string
+    operator: string,
+    productionCode?: string
   ) => {
     const normalizedEd = normalizeDateToDmy(expiredDate);
-    const id = getCanonicalStockId(skuId, normalizedEd, targetLocation);
-    const existingIdx = findStockIndex(stock, skuId, normalizedEd, targetLocation, id);
+    const pc = normalizeProductionCode(productionCode);
+    const id = getCanonicalStockId(skuId, normalizedEd, targetLocation, undefined, pc);
+    const existingIdx = findStockIndex(stock, skuId, normalizedEd, targetLocation, id, undefined, pc);
 
     let updatedList = [...stock];
     if (existingIdx > -1) {
@@ -152,6 +159,7 @@ export function useStockTransferHandlers({
         skuId,
         skuName,
         expiredDate: normalizedEd,
+        productionCode: pc || undefined,
         location: targetLocation,
         qty,
         qtyCtnSize,
@@ -175,6 +183,8 @@ export function useStockTransferHandlers({
       locationFrom: `External: ${sourceExternal}`,
       locationTo: targetLocation,
       qty,
+      expiredDate: normalizedEd,
+      ...(pc ? { productionCode: pc } : {}),
       description: `Transfer IN [Doc: ${refNo}] dari ${sourceExternal} ke lokasi ${targetLocation}`,
       user: operator || currentUser?.fullName || 'Operator'
     };
@@ -220,6 +230,8 @@ export function useStockTransferHandlers({
       locationFrom: fromLocation,
       locationTo: `External: ${destinationExternal}`,
       qty: qtyToTransfer,
+      expiredDate: item.expiredDate,
+      ...(item.productionCode ? { productionCode: item.productionCode } : {}),
       description: `Transfer OUT [Doc: ${refNo}] dari lokasi ${fromLocation} ke ${destinationExternal}`,
       user: operator || currentUser?.fullName || 'Operator'
     };
@@ -232,6 +244,7 @@ export function useStockTransferHandlers({
     skuId: string;
     qty: number;
     expiredDate: string;
+    productionCode?: string;
     location: string;
     sourceExternal: string;
     refNo: string;
@@ -243,8 +256,9 @@ export function useStockTransferHandlers({
 
     items.forEach((item, index) => {
       const normalizedEd = normalizeDateToDmy(item.expiredDate);
-      const id = getCanonicalStockId(item.skuId, normalizedEd, item.location);
-      const existingIdx = findStockIndex(updatedStock, item.skuId, normalizedEd, item.location, id);
+      const pc = normalizeProductionCode(item.productionCode);
+      const id = getCanonicalStockId(item.skuId, normalizedEd, item.location, undefined, pc);
+      const existingIdx = findStockIndex(updatedStock, item.skuId, normalizedEd, item.location, id, undefined, pc);
 
       let skuName = '';
       if (existingIdx > -1) {
@@ -275,6 +289,7 @@ export function useStockTransferHandlers({
           skuId: item.skuId,
           skuName,
           expiredDate: normalizedEd,
+          productionCode: pc || undefined,
           location: item.location,
           qty: item.qty,
           qtyCtnSize,
@@ -296,6 +311,8 @@ export function useStockTransferHandlers({
         locationFrom: `External: ${item.sourceExternal}`,
         locationTo: item.location,
         qty: item.qty,
+        expiredDate: normalizedEd,
+        ...(pc ? { productionCode: pc } : {}),
         description: `Transfer IN Massal [Doc: ${item.refNo}] dari ${item.sourceExternal} ke lokasi ${item.location}`,
         user: item.operator || currentUser?.fullName || 'Operator'
       });
@@ -312,6 +329,7 @@ export function useStockTransferHandlers({
     qty: number;
     location: string;
     expiredDate: string;
+    productionCode?: string;
     destinationExternal: string;
     refNo: string;
     operator: string;
@@ -321,7 +339,7 @@ export function useStockTransferHandlers({
     const timestamp = new Date().toISOString();
 
     for (const item of items) {
-      const matchedIdx = findStockIndex(updatedStock, item.skuId, item.expiredDate, item.location);
+      const matchedIdx = findStockIndex(updatedStock, item.skuId, item.expiredDate, item.location, undefined, undefined, item.productionCode);
       if (matchedIdx === -1 || updatedStock[matchedIdx].qty < item.qty) {
         alert(`Stok asal untuk SKU ${item.skuId} di lokasi ${item.location} tidak mencukupi saat eksekusi.`);
         return false;
@@ -348,6 +366,8 @@ export function useStockTransferHandlers({
         locationFrom: item.location,
         locationTo: `External: ${item.destinationExternal}`,
         qty: item.qty,
+        expiredDate: item.expiredDate,
+        ...(item.productionCode ? { productionCode: item.productionCode } : {}),
         description: `Transfer OUT Massal [Doc: ${item.refNo}] dari lokasi ${item.location} ke ${item.destinationExternal}`,
         user: item.operator || currentUser?.fullName || 'Operator'
       });
@@ -363,6 +383,7 @@ export function useStockTransferHandlers({
     skuId: string;
     qty: number;
     expiredDate: string;
+    productionCode?: string;
     fromLocation: string;
     toLocation: string;
     warehouseId?: string;
@@ -381,6 +402,7 @@ export function useStockTransferHandlers({
         s.skuId.trim().toUpperCase()===item.skuId.trim().toUpperCase() &&
         s.location.trim().toUpperCase()===item.fromLocation.trim().toUpperCase() &&
         normalizeDateToDmy(s.expiredDate)===formattedExpDate &&
+        normalizeProductionCode(s.productionCode)===normalizeProductionCode(item.productionCode) &&
         (!item.warehouseId || (s.warehouseId || 'WH-CENTRAL').toUpperCase()===item.warehouseId.trim().toUpperCase()));
       if(sourceMatches.length!==1||!Number.isSafeInteger(item.qty)||item.qty<=0){alert('Batch stok asal tidak ditemukan, ambigu, atau qty tidak valid. Muat ulang dan pilih batch yang tepat.');return false;}
       const sourceIdx=sourceMatches[0].index;
@@ -393,7 +415,7 @@ export function useStockTransferHandlers({
 
       // Stok yang sudah dialokasikan ke order Pending (belum dipick) tidak boleh dipindahkan.
       const lockedForSource = getLockedStockSummary(orderHistoryRef.current).byCanonicalId.get(
-        getCanonicalStockId(updatedStock[sourceIdx].skuId, updatedStock[sourceIdx].expiredDate, updatedStock[sourceIdx].location, updatedStock[sourceIdx].warehouseId || 'WH-CENTRAL')
+        getCanonicalStockId(updatedStock[sourceIdx].skuId, updatedStock[sourceIdx].expiredDate, updatedStock[sourceIdx].location, updatedStock[sourceIdx].warehouseId || 'WH-CENTRAL', updatedStock[sourceIdx].productionCode)
       ) || 0;
       if (updatedStock[sourceIdx].qty - item.qty < lockedForSource) {
         alert(`Transfer ditolak: ${lockedForSource} pcs SKU ${item.skuId} di ${item.fromLocation} sedang dialokasikan ke order yang menunggu picking. Stok bebas hanya ${Math.max(0, updatedStock[sourceIdx].qty - lockedForSource)} pcs (diminta: ${item.qty} pcs).`);
@@ -415,12 +437,13 @@ export function useStockTransferHandlers({
       };
 
       // Add or merge into target location
-      let targetIdx = findStockIndex(updatedStock, item.skuId, actualExpDate, item.toLocation, undefined, srcItem.warehouseId);
+      let targetIdx = findStockIndex(updatedStock, item.skuId, actualExpDate, item.toLocation, undefined, srcItem.warehouseId, srcItem.productionCode);
       if (targetIdx === -1) {
         targetIdx = updatedStock.findIndex(s =>
           s.skuId.trim().toLowerCase() === item.skuId.trim().toLowerCase() &&
           s.location.trim().toLowerCase() === item.toLocation.trim().toLowerCase() &&
           (s.expiredDate || '').trim().toLowerCase() === actualExpDate.trim().toLowerCase() &&
+          normalizeProductionCode(s.productionCode) === normalizeProductionCode(srcItem.productionCode) &&
           (s.warehouseId || 'WH-CENTRAL').toUpperCase() === (srcItem.warehouseId || 'WH-CENTRAL').toUpperCase()
         );
       }
@@ -438,7 +461,7 @@ export function useStockTransferHandlers({
           qtyLoose: tarSplits.qtyLoose
         };
       } else {
-        const targetId = getCanonicalStockId(item.skuId, actualExpDate, item.toLocation, srcItem.warehouseId);
+        const targetId = getCanonicalStockId(item.skuId, actualExpDate, item.toLocation, srcItem.warehouseId, srcItem.productionCode);
         const newStatus = getExpiredStatus(actualExpDate);
         const splits = calculatePackQuantities(item.qty, srcItem.qtyCtnSize || qtyCtnSize, srcItem.qtyInnerSize || qtyInnerSize);
 
@@ -447,6 +470,7 @@ export function useStockTransferHandlers({
           skuId: item.skuId,
           skuName: srcItem.skuName,
           expiredDate: actualExpDate,
+          productionCode: normalizeProductionCode(srcItem.productionCode) || undefined,
           location: item.toLocation,
           qty: item.qty,
           qtyCtnSize: srcItem.qtyCtnSize || qtyCtnSize,
@@ -470,6 +494,8 @@ export function useStockTransferHandlers({
         locationFrom: item.fromLocation,
         locationTo: item.toLocation,
         qty: item.qty,
+        expiredDate: actualExpDate,
+        ...(srcItem.productionCode ? { productionCode: srcItem.productionCode } : {}),
         description: `Transfer antar lokasi [Doc: ${item.refNo || 'INTERNAL'}] dari ${item.fromLocation} ke ${item.toLocation}`,
         user: item.operator || currentUser?.fullName || 'Operator'
       });

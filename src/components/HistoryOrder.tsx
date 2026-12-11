@@ -100,6 +100,7 @@ export default function HistoryOrder({
         skuName: i.skuName,
         location: i.location,
         expiredDate: i.expiredDate,
+        productionCode: i.productionCode || undefined,
         qty: i.qty
       })),
       totalQty: sourceItems.reduce((sum, i) => sum + i.qty, 0),

@@ -5,7 +5,7 @@ import { scanServerUnavailable, hasSavedSorting } from '../utils/packingValidati
 import { DEV_BASELINE_SORTING, getActiveBranch, SERVER_SCAN_ENABLED, serverScanRpc, supabase } from '../supabase';
 import { createScanServerSession, createSortingServerSession } from '../utils/sortingServerSession';
 import type { ScanProgress } from '../utils/serverScanRpc';
-import { normalizeDateToDmy, isStockPickable } from '../utils/calculations';
+import { normalizeDateToDmy, isStockPickable, normalizeProductionCode } from '../utils/calculations';
 import { resolveOrderType } from '../utils/orderType';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
@@ -434,7 +434,7 @@ export default function MabangWmsOutbound({
 
   // Consolidated Aggregated Items across the 20 batch orders for Global Picking
   // DIURUTKAN SESUAI RUTE PENGAMBILAN PICKER (DARI LOKASI AWAL AA-01-01 S/D LOKASI TERAKHIR PALET)
-  const pickingLotKey = (item: {skuId:string; location?:string; expiredDate?:string; warehouseId?:string}) => JSON.stringify([(item.warehouseId || 'WH-CENTRAL').toUpperCase(),item.skuId.trim().toUpperCase(),(item.location || '').trim().toUpperCase(),normalizeDateToDmy(item.expiredDate || '')]);
+  const pickingLotKey = (item: {skuId:string; location?:string; expiredDate?:string; warehouseId?:string; productionCode?:string}) => JSON.stringify([(item.warehouseId || 'WH-CENTRAL').toUpperCase(),item.skuId.trim().toUpperCase(),(item.location || '').trim().toUpperCase(),normalizeDateToDmy(item.expiredDate || ''),normalizeProductionCode(item.productionCode)]);
   const distConsolidatedItems = useMemo(() => {
     if (distActiveBatchOrders.length === 0) return [];
     
@@ -445,6 +445,7 @@ export default function MabangWmsOutbound({
         warehouseId?: string;
         location: string;
         expiredDate?: string;
+        productionCode?: string;
         totalQty: number;
         orderRefs: string[];
         items: OutboundItem[];
@@ -461,6 +462,7 @@ export default function MabangWmsOutbound({
             skuName: it.skuName,
             location: it.location || 'AA-01-01',
             expiredDate: it.expiredDate,
+            productionCode: it.productionCode || undefined,
             totalQty: 0,
             orderRefs: [],
             items: []
@@ -1864,6 +1866,7 @@ export default function MabangWmsOutbound({
           skuName: it.skuName || it.skuId,
           location: it.location,
           expiredDate: it.expiredDate,
+          productionCode: it.productionCode || undefined,
           qty: it.qty
         })),
         totalQty: finishedOrder.totalQty,
@@ -2129,6 +2132,7 @@ export default function MabangWmsOutbound({
           skuName: it.skuName || it.skuId,
           location: it.location,
           expiredDate: it.expiredDate,
+          productionCode: it.productionCode || undefined,
           qty: it.qty
         })),
         totalQty: targetOrder.totalQty,

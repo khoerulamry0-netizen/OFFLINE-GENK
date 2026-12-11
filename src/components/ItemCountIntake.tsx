@@ -14,7 +14,7 @@ const countTime = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', d
 
 type CountIdentity = {
   skuId: string; skuName: string; barcode: string; warehouseId: string; location: string;
-  expiredDate: string; reason: string; box: string;
+  expiredDate: string; reason: string; box: string; productionCode?: string;
 };
 
 function sameCount(a: CountIdentity, b: CountIdentity) {
@@ -24,11 +24,12 @@ function sameCount(a: CountIdentity, b: CountIdentity) {
   return sameItem && normalize(a.warehouseId) === normalize(b.warehouseId) &&
     normalize(a.location) === normalize(b.location) &&
     normalizeDateToDmy(a.expiredDate) === normalizeDateToDmy(b.expiredDate) &&
+    normalize(a.productionCode || '') === normalize(b.productionCode || '') &&
     a.reason === b.reason && normalize(a.box) === normalize(b.box);
 }
 
 function countIdentity(row: PhysicalAuditItem): CountIdentity {
-  return {...row.itemCount!, skuId:row.skuId, skuName:row.skuName, location:row.location, expiredDate:row.expiredDate};
+  return {...row.itemCount!, skuId:row.skuId, skuName:row.skuName, location:row.location, expiredDate:row.expiredDate, productionCode:row.productionCode || ''};
 }
 type Props = {
   branch: string;
@@ -97,7 +98,7 @@ export default function ItemCountIntake({branch, stock, catalog, audits, isAdmin
         return {
           'Cabang': branch, 'SKU ID': row.skuId, 'SKU Name': row.skuName,
           'Barcode': count.barcode, 'Brand': count.brand, 'Gudang': count.warehouseId, 'Rak': row.location,
-          'No. Box': count.box, 'Kondisi': count.reason, 'Expired date': row.expiredDate,
+          'No. Box': count.box, 'Kondisi': count.reason, 'Expired date': row.expiredDate, 'Kode Produksi': row.productionCode || '',
           'Fisik (pcs)': row.physicalQty,
           'Petugas': row.operator, 'Waktu hitung (WIB)': countTime.format(new Date(row.timestamp)),
         };
@@ -161,6 +162,7 @@ export default function ItemCountIntake({branch, stock, catalog, audits, isAdmin
     const entry = {
       barcode, skuId, skuName: skuName.trim(), brand, qty: Number(qty), reason: form.get('reason'),
       expiredDate: noExpiry ? 'No Expired' : normalizeDateToDmy(String(form.get('expiry') ?? '')),
+      productionCode: String(form.get('productionCode') ?? '').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64),
       box: String(form.get('box') ?? ''), location: String(form.get('location') ?? ''), warehouseId: String(form.get('warehouse') ?? ''),
     };
     const body = JSON.stringify(entry);
@@ -220,6 +222,7 @@ export default function ItemCountIntake({branch, stock, catalog, audits, isAdmin
         <label className="grid gap-1">Expired date<input name="expiry" type="date" className={inputClass} disabled={noExpiry} required={!noExpiry} /></label>
         <label className="text-sm"><input type="checkbox" checked={noExpiry} onChange={event => setNoExpiry(event.target.checked)} /> Tanpa kedaluwarsa</label>
       </div>
+      <label className="grid gap-1">Kode Produksi (opsional)<input name="productionCode" className={inputClass + ' uppercase'} maxLength={64} /></label>
       <label className="grid gap-1">No. Box (opsional)<input name="box" className={inputClass} maxLength={100} /></label>
       <label className="grid gap-1">Lokasi rak (opsional)<input name="location" className={inputClass} maxLength={100} /></label>
       <label className="grid gap-1">Gudang<select name="warehouse" className={inputClass}>{warehouses.map(id => <option key={id}>{id}</option>)}</select></label>
@@ -275,6 +278,7 @@ export default function ItemCountIntake({branch, stock, catalog, audits, isAdmin
             <div className="mt-2 grid gap-1 sm:grid-cols-2">
               <p>Barcode: {count.barcode || '—'}</p><p>No. Box: {count.box || '—'}</p>
               <p>Expired date: {row.expiredDate}</p>
+              {row.productionCode && <p>Kode Produksi: {row.productionCode}</p>}
             </div>
           </details>
           {entries.some(other => other.id !== row.id &&

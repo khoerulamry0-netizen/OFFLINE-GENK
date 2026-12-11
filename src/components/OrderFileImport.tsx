@@ -253,6 +253,7 @@ export default function OrderFileImport({
             ...(l.bundleSkuId ? { bundleSkuId: l.bundleSkuId, bundleQty: l.bundleQty } : {}),
             skuName: a.stock.skuName,
             expiredDate: a.stock.expiredDate,
+            productionCode: a.stock.productionCode || undefined,
             location: a.stock.location,
             qty: a.qty,
             warehouseId: whAtStart,
@@ -578,7 +579,7 @@ export default function OrderFileImport({
                           {l.allocations
                             .map(
                               a =>
-                                `${a.stock.location} · ${a.stock.expiredDate} (${formatRemainingMonthsLabel(a.stock.expiredDate)}) · ${a.qty} pcs`
+                                `${a.stock.location} · ${a.stock.expiredDate} (${formatRemainingMonthsLabel(a.stock.expiredDate)})${a.stock.productionCode ? ` · PC ${a.stock.productionCode}` : ''} · ${a.qty} pcs`
                             )
                             .join('; ')}
                         </div>

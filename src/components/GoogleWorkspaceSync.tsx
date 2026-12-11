@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { db, doc, writeBatch, setDoc, getActiveBranch } from '../supabase';
 import { StockItem, CatalogItem, DccLog } from '../types';
 type GoogleProfile = { email?: string; displayName?: string };
-import { calculatePackQuantities, getExpiredStatus, getCanonicalStockId, normalizeDateToDmy } from '../utils/calculations';
+import { calculatePackQuantities, getExpiredStatus, getCanonicalStockId, normalizeDateToDmy, normalizeProductionCode } from '../utils/calculations';
 import { buildCatalogLookupMap, getCatalogItemName, normalizeSkuKey, resolvePreferredSkuName } from '../utils/catalogSync';
 import { 
   Cloud, 
@@ -310,7 +310,8 @@ export default function GoogleWorkspaceSync({
         'Qty',
         'Qty/CTN',
         'Qty Inner/PCS',
-        'Status'
+        'Status',
+        'Kode Produksi'
       ];
       
       const rows = stock.map(item => [
@@ -322,7 +323,8 @@ export default function GoogleWorkspaceSync({
         item.qty,
         item.qtyCtnSize,
         item.qtyInnerSize,
-        item.status
+        item.status,
+        item.productionCode || ''
       ]);
 
       const values = [headers, ...rows];
@@ -544,7 +546,10 @@ export default function GoogleWorkspaceSync({
       }
 
       // Check header row (row index 0)
-      const h = rows[0].map(item => item?.trim()?.toLowerCase() || '');
+      const rawHeader = rows[0].map(item => item?.trim()?.toLowerCase() || '');
+      const idxPc = rawHeader.findIndex(col => ['kode produksi', 'production code', 'kode prod'].some(s => col === s || col.includes(s)));
+      // Hide the production-code column from the looser SKU/name/ED detection below.
+      const h = rawHeader.map((col, i) => (i === idxPc ? '' : col));
       
       const idxSkuId = h.findIndex(col => ['sku id', 'sku', 'kode sku', 'kode barang', 'kode', 'id'].some(s => col === s || col.includes(s)));
       const idxSkuName = h.findIndex(col => ['sku name', 'nama sku', 'nama barang', 'nama', 'item name', 'product name', 'produk'].some(s => col === s || col.includes(s)));
@@ -601,7 +606,8 @@ export default function GoogleWorkspaceSync({
           continue;
         }
 
-        const id = getCanonicalStockId(skuId, expiredDate, location);
+        const productionCode = idxPc !== -1 ? normalizeProductionCode(row[idxPc]) : '';
+        const id = getCanonicalStockId(skuId, expiredDate, location, undefined, productionCode);
         const packs = calculatePackQuantities(qtyRaw, qtyCtnSize, qtyInnerSize);
         const normEd = normalizeDateToDmy(expiredDate);
         const status = getExpiredStatus(normEd);
@@ -611,6 +617,7 @@ export default function GoogleWorkspaceSync({
           skuId,
           skuName,
           expiredDate: normEd,
+          ...(productionCode ? { productionCode } : {}),
           location,
           qty: qtyRaw,
           totalQtySku: qtyRaw, // Recalculated dynamically

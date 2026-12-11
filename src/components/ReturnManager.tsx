@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
-import { normalizeDateToDmy } from '../utils/calculations';
+import { normalizeDateToDmy, normalizeProductionCode } from '../utils/calculations';
 import {
   RotateCcw,
   QrCode,
@@ -53,6 +53,7 @@ export default function ReturnManager({
   const [scanSkuInput, setScanSkuInput] = useState('');
   const [selectedSku, setSelectedSku] = useState<CatalogItem | StockItem | null>(null);
   const [expiredDateInput, setExpiredDateInput] = useState('');
+  const [productionCodeInput, setProductionCodeInput] = useState('');
   const [qtyInput, setQtyInput] = useState<number | ''>('');
   const [customerInput, setCustomerInput] = useState('');
   const [batchNumberInput, setBatchNumberInput] = useState('');
@@ -69,6 +70,7 @@ export default function ReturnManager({
     skuId: string;
     skuName: string;
     expiredDate: string;
+    productionCode?: string;
     qty: number;
     customerName: string;
     batchNumber: string;
@@ -173,6 +175,7 @@ export default function ReturnManager({
       skuId,
       skuName,
       expiredDate: ed,
+      ...(normalizeProductionCode(productionCodeInput) ? { productionCode: normalizeProductionCode(productionCodeInput) } : {}),
       qty,
       customerName: customer,
       batchNumber: batch,
@@ -198,6 +201,7 @@ export default function ReturnManager({
     setSelectedSku(null);
     setQtyInput('');
     setExpiredDateInput('');
+    setProductionCodeInput('');
     setBatchNumberInput('');
     setCustomReason('');
   };
@@ -215,6 +219,10 @@ export default function ReturnManager({
       const expiredDate = normalizeDateToDmy(String(
         row['ED'] || row['Expired Date'] || row['Tanggal ED'] || row['EXPIRED'] || row['expiredDate'] || row['ed'] || ''
       ).trim());
+
+      const productionCode = normalizeProductionCode(String(
+        row['Kode Produksi'] || row['KODE PRODUKSI'] || row['Kode Produksi (Opsional)'] || row['Production Code'] || row['productionCode'] || ''
+      ));
 
       const qtyNum = parseInt(
         String(row['Qty'] || row['QTY'] || row['Quantity'] || row['Jumlah'] || row['qty'] || '0').replace(/[^0-9]/g, ''),
@@ -258,6 +266,7 @@ export default function ReturnManager({
         skuId,
         skuName: foundName,
         expiredDate,
+        ...(productionCode ? { productionCode } : {}),
         qty: qtyNum,
         customerName,
         batchNumber,
@@ -361,6 +370,7 @@ export default function ReturnManager({
         skuId: item.skuId,
         skuName: item.skuName,
         expiredDate: item.expiredDate,
+        ...(item.productionCode ? { productionCode: item.productionCode } : {}),
         qty: item.qty,
         customerName: item.customerName,
         batchNumber: item.batchNumber,
@@ -396,6 +406,7 @@ export default function ReturnManager({
       {
         'SKU ID': 'WR-001',
         'ED': '12/12/2028',
+        'Kode Produksi': 'PC-2026A',
         'Qty': 50,
         'Customer': 'PT. Retail Nusantara Utama',
         'Batch Number': 'BATCH-2026-08A',
@@ -404,6 +415,7 @@ export default function ReturnManager({
       {
         'SKU ID': 'WR-002',
         'ED': '15/05/2028',
+        'Kode Produksi': '',
         'Qty': 20,
         'Customer': 'Toko Berkah Sejahtera',
         'Batch Number': 'BATCH-2026-08B',
@@ -412,6 +424,7 @@ export default function ReturnManager({
       {
         'SKU ID': 'EGL-001',
         'ED': '20/10/2027',
+        'Kode Produksi': '',
         'Qty': 100,
         'Customer': 'Indomaret Logistics Hub',
         'Batch Number': 'BATCH-2026-08C',
@@ -423,6 +436,7 @@ export default function ReturnManager({
     worksheet['!cols'] = [
       { wch: 15 },
       { wch: 15 },
+      { wch: 18 },
       { wch: 10 },
       { wch: 30 },
       { wch: 20 },
@@ -576,6 +590,7 @@ export default function ReturnManager({
       'SKU ID': item.skuId,
       'Nama SKU': item.skuName,
       'Expired Date (ED)': item.expiredDate,
+      'Kode Produksi': item.productionCode || '',
       'Jumlah Retur (Pcs)': item.qty,
       'Lokasi Staging': item.location,
       'Alasan Retur': item.reason || '-',
@@ -783,6 +798,17 @@ export default function ReturnManager({
                     onChange={e => setExpiredDateInput(e.target.value)}
                     placeholder="Contoh: 15/08/2028 atau 2028-08-15"
                     className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs focus:border-emerald-500 outline-none placeholder:text-slate-600"
+                  />
+                  <label className="block text-xs font-bold text-slate-300 mt-3 mb-1.5">
+                    Kode Produksi <span className="text-slate-500 font-normal">(opsional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={productionCodeInput}
+                    onChange={e => setProductionCodeInput(e.target.value)}
+                    maxLength={64}
+                    placeholder="Kosongkan jika tidak ada"
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs focus:border-emerald-500 outline-none placeholder:text-slate-600 uppercase"
                   />
                 </div>
 
@@ -1143,7 +1169,7 @@ export default function ReturnManager({
                         </td>
                         <td className="p-3 font-extrabold text-white font-mono">{row.skuId}</td>
                         <td className="p-3 truncate max-w-[200px] text-slate-200">{row.skuName}</td>
-                        <td className="p-3 font-mono">{row.expiredDate}</td>
+                        <td className="p-3 font-mono">{row.expiredDate}{row.productionCode && <div className="text-[10px] text-amber-300">PC {row.productionCode}</div>}</td>
                         <td className="p-3 text-right font-black text-emerald-400">{row.qty} pcs</td>
                         <td className="p-3 text-slate-300 font-semibold">{row.customerName}</td>
                         <td className="p-3 font-mono text-slate-400">{row.batchNumber}</td>
@@ -1415,7 +1441,7 @@ export default function ReturnManager({
                         <td className="p-3 text-slate-200 font-medium truncate max-w-[220px]">
                           {item.skuName}
                         </td>
-                        <td className="p-3 font-mono text-slate-300 whitespace-nowrap">{item.expiredDate}</td>
+                        <td className="p-3 font-mono text-slate-300 whitespace-nowrap">{item.expiredDate}{item.productionCode && <div className="text-[10px] text-amber-300">PC {item.productionCode}</div>}</td>
                         <td className="p-3 text-right font-black text-emerald-400 text-sm whitespace-nowrap">
                           {item.qty.toLocaleString('id-ID')} Pcs
                         </td>

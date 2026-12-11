@@ -37,7 +37,7 @@ export interface BulkCreateViewProps {
   handleQuickSaveCurrentCustomerProfile: () => Promise<void>;
   handleRemoveAllocationLine: (rowIndex: number, lineIndex: number) => void;
   handleRemoveScannedItem: (skuId: string) => void;
-  handleUpdateAllocation: (rowIndex: number, lineIndex: number, newLocation: string, newExpiredDate: string) => void;
+  handleUpdateAllocation: (rowIndex: number, lineIndex: number, newLocation: string, newExpiredDate: string, newProductionCode?: string) => void;
   handleUpdateQty: (rowIndex: number, lineIndex: number, newQty: number) => void;
   handleUpdateScannedQty: (skuId: string, newQty: number) => void;
   inputText: string;
@@ -697,16 +697,16 @@ export default function BulkCreateView({
                                       <div className="flex-1 min-w-0">
                                         <label className="block text-[9px] text-slate-500 font-bold uppercase mb-0.5">Pilih Lokasi & Exp:</label>
                                         <select
-                                          value={`${alloc.location}||${alloc.expiredDate}`}
+                                          value={`${alloc.location}||${alloc.expiredDate}||${alloc.productionCode || ''}`}
                                           onChange={(e) => {
-                                            const [loc, exp] = e.target.value.split('||');
-                                            handleUpdateAllocation(idx, aidx, loc, exp);
+                                            const [loc, exp, pc] = e.target.value.split('||');
+                                            handleUpdateAllocation(idx, aidx, loc, exp, pc || undefined);
                                           }}
                                           className="w-full bg-[#161B25] border border-slate-800 text-slate-200 text-xs rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-emerald-500 outline-none cursor-pointer font-medium"
                                         >
-                                          {!skuStockOptions.some(opt => opt.location === alloc.location && opt.expiredDate === alloc.expiredDate) && (
-                                            <option value={`${alloc.location}||${alloc.expiredDate}`}>
-                                              {alloc.location} (Exp: {alloc.expiredDate}) - Aktif
+                                          {!skuStockOptions.some(opt => opt.location === alloc.location && opt.expiredDate === alloc.expiredDate && (opt.productionCode || '') === (alloc.productionCode || '')) && (
+                                            <option value={`${alloc.location}||${alloc.expiredDate}||${alloc.productionCode || ''}`}>
+                                              {alloc.location} (Exp: {alloc.expiredDate}{alloc.productionCode ? ` · PC ${alloc.productionCode}` : ''}) - Aktif
                                             </option>
                                           )}
                                           {skuStockOptions.map((opt, oidx) => {
@@ -717,11 +717,11 @@ export default function BulkCreateView({
                                             return (
                                               <option 
                                                 key={oidx} 
-                                                value={`${opt.location}||${opt.expiredDate}`}
+                                                value={`${opt.location}||${opt.expiredDate}||${opt.productionCode || ''}`}
                                                 disabled={isUnpickable}
                                                 className={isUnpickable ? 'text-rose-450 bg-slate-900 font-bold' : ''}
                                               >
-                                                {opt.location} (Exp: {opt.expiredDate} · {formatRemainingMonthsLabel(opt.expiredDate)}){isDamageExp ? ` ⛔ [${opt.status}]` : isUnpickable ? ' ⛔ [Non-Pickable/Karantina]' : ''}{lockLabel}
+                                                {opt.location} (Exp: {opt.expiredDate} · {formatRemainingMonthsLabel(opt.expiredDate)}{opt.productionCode ? ` · PC ${opt.productionCode}` : ''}){isDamageExp ? ` ⛔ [${opt.status}]` : isUnpickable ? ' ⛔ [Non-Pickable/Karantina]' : ''}{lockLabel}
                                               </option>
                                             );
                                           })}

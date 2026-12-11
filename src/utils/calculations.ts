@@ -1351,9 +1351,18 @@ export function getProductPackSizes(skuId: string): { qtyCtnSize: number; qtyInn
 }
 
 /**
- * Generates a unified canonical ID for a stock item based on SKU, expired date, location, and optional warehouse.
+ * Optional production code (kode produksi) of a stock lot: trimmed, upper-case, single spaces, max 64 chars.
+ * Empty means "no production code" and keeps the stock identity exactly as before.
  */
-export function getCanonicalStockId(skuId: string, expiredDate: string, location: string, warehouseId?: string): string {
+export function normalizeProductionCode(value?: string | null): string {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64);
+}
+
+/**
+ * Generates a unified canonical ID for a stock item based on SKU, expired date, location, optional warehouse
+ * and optional production code. Lots without a production code keep their original ID.
+ */
+export function getCanonicalStockId(skuId: string, expiredDate: string, location: string, warehouseId?: string, productionCode?: string | null): string {
   const cleanSku = (skuId || '').trim().toUpperCase();
   let cleanLoc = (location || '').trim().toUpperCase();
   if (cleanLoc === 'RAK KAYU') {
@@ -1361,10 +1370,12 @@ export function getCanonicalStockId(skuId: string, expiredDate: string, location
   }
   const normalizedEd = normalizeDateToDmy(expiredDate) || 'No Expired';
   const cleanWh = (warehouseId || 'WH-CENTRAL').trim().toUpperCase();
+  const pc = normalizeProductionCode(productionCode);
+  const pcSuffix = pc ? `_PC_${pc.replace(/[\/\-\. ]/g, '_')}` : '';
   if (!cleanWh || cleanWh === 'WH-CENTRAL') {
-    return `${cleanSku}_${normalizedEd.replace(/[\/\-\. ]/g, '_')}_${cleanLoc.replace(/[\/\-\. ]/g, '_')}`;
+    return `${cleanSku}_${normalizedEd.replace(/[\/\-\. ]/g, '_')}_${cleanLoc.replace(/[\/\-\. ]/g, '_')}${pcSuffix}`;
   }
-  return `${cleanWh}_${cleanSku}_${normalizedEd.replace(/[\/\-\. ]/g, '_')}_${cleanLoc.replace(/[\/\-\. ]/g, '_')}`;
+  return `${cleanWh}_${cleanSku}_${normalizedEd.replace(/[\/\-\. ]/g, '_')}_${cleanLoc.replace(/[\/\-\. ]/g, '_')}${pcSuffix}`;
 }
 
 /**
@@ -1376,17 +1387,19 @@ export function findStockIndex(
   expiredDate: string,
   location: string,
   targetId?: string,
-  warehouseId?: string
+  warehouseId?: string,
+  productionCode?: string | null
 ): number {
   const cleanWh = (warehouseId || 'WH-CENTRAL').trim().toUpperCase();
-  const canonicalId = targetId || getCanonicalStockId(skuId, expiredDate, location, cleanWh);
+  const cleanPc = normalizeProductionCode(productionCode);
+  const canonicalId = targetId || getCanonicalStockId(skuId, expiredDate, location, cleanWh, cleanPc);
   
   // 1. Direct canonical ID match
   let idx = stockList.findIndex(item => item.id === canonicalId);
   if (idx > -1) return idx;
 
   // 2. Computed canonical ID match
-  idx = stockList.findIndex(item => getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId) === canonicalId);
+  idx = stockList.findIndex(item => getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId, item.productionCode) === canonicalId);
   if (idx > -1) return idx;
 
   // 3. Fallback: Normalized field match with whitespace/symbol relaxation
@@ -1399,7 +1412,7 @@ export function findStockIndex(
     const itemLoc = (item.location || '').trim().toLowerCase().replace(/[-_\s]/g, '');
     const itemEd = normalizeDateToDmy(item.expiredDate) || 'No Expired';
     const itemWh = (item.warehouseId || 'WH-CENTRAL').trim().toUpperCase();
-    return itemSku === cleanSku && itemLoc === cleanLoc && itemEd === normEd && (cleanWh === 'ALL' || itemWh === cleanWh);
+    return itemSku === cleanSku && itemLoc === cleanLoc && itemEd === normEd && normalizeProductionCode(item.productionCode) === cleanPc && (cleanWh === 'ALL' || itemWh === cleanWh);
   });
 
   return idx;
@@ -1420,7 +1433,8 @@ export function deduplicateAndMergeStock(items: StockItem[]): StockItem[] {
     const warehouseId = item.warehouseId || 'WH-CENTRAL';
     const warehouseName = item.warehouseName || (warehouseId === 'WH-CENTRAL' ? 'Gudang Pusat (Jakarta)' : warehouseId);
     const normalizedEd = normalizeDateToDmy(item.expiredDate) || 'No Expired';
-    const cleanId = getCanonicalStockId(cleanSku, normalizedEd, location, warehouseId);
+    const productionCode = normalizeProductionCode(item.productionCode) || undefined;
+    const cleanId = getCanonicalStockId(cleanSku, normalizedEd, location, warehouseId, productionCode);
     const calculatedStatus = getStockStatus({...item,expiredDate:normalizedEd});
     const sanitizedQty = Math.max(0, Math.floor(Number(item.qty) || 0));
 
@@ -1449,6 +1463,7 @@ export function deduplicateAndMergeStock(items: StockItem[]): StockItem[] {
         warehouseId,
         warehouseName,
         expiredDate: normalizedEd,
+        productionCode,
         qty: newQty,
         qtyCtnSize,
         qtyInnerSize,
@@ -1469,6 +1484,7 @@ export function deduplicateAndMergeStock(items: StockItem[]): StockItem[] {
         warehouseId,
         warehouseName,
         expiredDate: normalizedEd,
+        productionCode,
         qty: sanitizedQty,
         qtyCtnSize,
         qtyInnerSize,
@@ -1541,7 +1557,7 @@ export function getLockedStockSummary(orderHistory: OutboundItem[] | undefined):
     const loc = (item.location || '').trim().toUpperCase();
     const normEd = normalizeDateToDmy(item.expiredDate) || 'No Expired';
     const whId = (item.warehouseId || 'WH-CENTRAL').trim().toUpperCase();
-    const canonicalId = getCanonicalStockId(sku, normEd, loc, whId);
+    const canonicalId = getCanonicalStockId(sku, normEd, loc, whId, item.productionCode);
     const skuLocKey = `${whId}__${sku}__${loc}`;
     const whSkuKey = `${whId}__${sku}`;
 
@@ -1578,7 +1594,7 @@ export function getAvailableStockPool(
   const lockedSummary = getLockedStockSummary(orderHistory);
 
   const availableItems: StockItem[] = stock.map(item => {
-    const canonicalId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId);
+    const canonicalId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId, item.productionCode);
     const lockedQty = lockedSummary.byCanonicalId.get(canonicalId) || (item.id && item.id !== canonicalId ? lockedSummary.byCanonicalId.get(item.id) || 0 : 0);
     const availableQty = isStockPickable(item) ? Math.max(0, item.qty - lockedQty) : 0;
 
@@ -1620,7 +1636,7 @@ export function getItemStockBreakdown(
     ? orderHistory as LockedStockSummary
     : getLockedStockSummary(orderHistory as OutboundItem[] | undefined);
 
-  const canonicalId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId);
+  const canonicalId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId, item.productionCode);
   const lockedQty = lockedSummary.byCanonicalId.get(canonicalId) || (item.id && item.id !== canonicalId ? lockedSummary.byCanonicalId.get(item.id) || 0 : 0);
   const physicalQty = item.qty;
   const availableQty = isStockPickable(item) ? Math.max(0, physicalQty - lockedQty) : 0;

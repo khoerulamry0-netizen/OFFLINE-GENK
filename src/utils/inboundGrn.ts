@@ -47,6 +47,7 @@ export interface GrnRowDraft {
   damageQty: number;
   boxNumber: string;
   expIso: string;
+  productionCode?: string;
   location: string;
   remarks: string;
 }
@@ -283,6 +284,7 @@ export function splitGrnRow(
     damageQty: 0,
     boxNumber: childBox,
     expIso: parent.expIso,
+    productionCode: parent.productionCode || '',
     location: parent.location,
     remarks: '',
   };
@@ -607,6 +609,7 @@ export function buildInboundHistoryExportRows(
       Box: item.boxNumber || item.boxCount || 0,
       'Lokasi Rak': resolvedLocation,
       'Expired Date': item.expiredDate,
+      'Kode Produksi': item.productionCode || '',
       'Vehicle No': item.vehicleNo || '-',
       'Vehicle Type': item.vehicleType || '-',
       Status:
@@ -645,6 +648,7 @@ export const INBOUND_HISTORY_EXPORT_COL_WIDTHS: Array<{ wch: number }> = [
   { wch: 8 },  // Box
   { wch: 14 }, // Lokasi Rak
   { wch: 14 }, // Expired Date
+  { wch: 16 }, // Kode Produksi
   { wch: 14 }, // Vehicle No
   { wch: 14 }, // Vehicle Type
   { wch: 22 }, // Status
@@ -848,6 +852,7 @@ export function planPartialInboundBackorder(
       barcode: s.barcode.trim() || base?.barcode || undefined,
       uom: (s.uom || 'PCS').trim().toUpperCase(),
       expiredDate: preservedEd,
+      productionCode: base?.productionCode || undefined,
       expectedQty: remaining,
       actualQty: 0,
       acceptedQty: 0,

@@ -82,7 +82,7 @@ export default function BackorderModal({
         batch.set({ ...doc(db, 'logs', id), expectedRevision: null }, {
           id, timestamp, type: 'ADJUSTMENT', skuId: o.skuId, skuName: o.skuName, qty: o.qty,
           locationFrom: 'Order ' + reference, locationTo: 'Backorder ' + plan.backorderRef,
-          warehouseId: o.warehouseId, expiredDate: o.expiredDate, user: actor,
+          warehouseId: o.warehouseId, expiredDate: o.expiredDate, ...(o.productionCode ? { productionCode: o.productionCode } : {}), user: actor,
           description: `Backorder ${plan.backorderRef} dari ${reference}: ${o.qty} pcs ditunda, stok belum dipotong.`,
         });
       }

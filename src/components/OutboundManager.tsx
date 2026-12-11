@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { StockItem, OutboundItem, Warehouse, UserAccount, BranchOperationType, ChannelOperationType } from '../types';
 import { resolveOrderType } from '../utils/orderType';
 import { findSkuId, getBarcodeForSku } from '../data/barcodeMap';
-import { formatNumber, getStatusBadgeClass, isStockPickable, getAvailableStockPool, normalizeDateToDmy } from '../utils/calculations';
+import { formatNumber, getStatusBadgeClass, isStockPickable, getAvailableStockPool, normalizeDateToDmy, normalizeProductionCode } from '../utils/calculations';
 import { ensureCentralWarehouse, isCentralWarehouse } from '../utils/warehouseRouting';
 import * as XLSX from 'xlsx';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -110,6 +110,7 @@ export default function OutboundManager({
     skuName: string;
     qty: number;
     expiredDate: string;
+    productionCode: string;
     boxNumber: string;
     orderNumber: string;
     customerName: string;
@@ -118,6 +119,7 @@ export default function OutboundManager({
     availableQty: number;
     matchedLocation: string;
     matchedExpDate: string;
+    matchedProductionCode?: string;
     isValid: boolean;
     error?: string;
   }>>([]);
@@ -272,7 +274,7 @@ export default function OutboundManager({
 
     // Check availability limit
     const alreadyInQueueQty = outboundQueue
-      .filter(item => item.skuId === selectedLine.skuId && item.location === selectedLine.location && item.expiredDate === selectedLine.expiredDate)
+      .filter(item => item.skuId === selectedLine.skuId && item.location === selectedLine.location && item.expiredDate === selectedLine.expiredDate && normalizeProductionCode(item.productionCode) === normalizeProductionCode(selectedLine.productionCode))
       .reduce((sum, item) => sum + item.qty, 0);
 
     const availableLimit = selectedLine.qty - alreadyInQueueQty;
@@ -294,6 +296,7 @@ export default function OutboundManager({
       skuId: selectedLine.skuId,
       skuName: selectedLine.skuName,
       expiredDate: selectedLine.expiredDate,
+      ...(selectedLine.productionCode ? { productionCode: selectedLine.productionCode } : {}),
       qty: outboundQty,
       location: selectedLine.location,
       scanned: true,
@@ -373,6 +376,8 @@ export default function OutboundManager({
         'SKU ID': 'SKU-001',
         'Qty': 10,
         'No Box': 'BOX-001',
+        'ED (Opsional)': '',
+        'Kode Produksi (Opsional)': '',
         'Customer Name': 'Pelanggan Contoh',
         'Alamat (Opsional)': '',
         'No HP (Opsional)': ''
@@ -385,6 +390,8 @@ export default function OutboundManager({
       { wch: 18 }, // SKU ID
       { wch: 12 }, // Qty
       { wch: 18 }, // No Box
+      { wch: 16 }, // ED (Opsional)
+      { wch: 24 }, // Kode Produksi (Opsional)
       { wch: 26 }, // Customer Name
       { wch: 42 }, // Alamat (Opsional)
       { wch: 22 }  // No HP (Opsional)
@@ -438,6 +445,7 @@ export default function OutboundManager({
           const rawQty = findKeyVal(['qty', 'quantity', 'jumlah', 'pcs', 'keluar']);
           const rawEd = findKeyVal(['edbarang', 'expireddate', 'expdate', 'ed', 'expired', 'tanggaled']);
           const rawBox = findKeyVal(['nomorbox', 'nobox', 'box', 'boxno', 'boxnumber']);
+          const normPc = normalizeProductionCode(findKeyVal(['kodeproduksi', 'productioncode', 'prodcode']));
 
           let skuId = rawSkuId.toUpperCase();
           if (!skuId && rawBarcode) {
@@ -455,6 +463,7 @@ export default function OutboundManager({
               skuName: '-',
               qty: 0,
               expiredDate: normEd,
+              productionCode: normPc,
               boxNumber: rawBox,
               orderNumber,
               ...customer,
@@ -472,6 +481,7 @@ export default function OutboundManager({
               skuName: '-',
               qty: 0,
               expiredDate: normEd,
+              productionCode: normPc,
               boxNumber: rawBox,
               orderNumber,
               ...customer,
@@ -488,7 +498,8 @@ export default function OutboundManager({
               s.skuId.toUpperCase() === skuId &&
               isStockPickable(s) &&
               (remainingPool.get(s.id) || 0) > 0 &&
-              (!normEd || normalizeDateToDmy(s.expiredDate) === normEd)
+              (!normEd || normalizeDateToDmy(s.expiredDate) === normEd) &&
+              (!normPc || normalizeProductionCode(s.productionCode) === normPc)
             )
             .sort((a, b) => parseDateForSort(a.expiredDate) - parseDateForSort(b.expiredDate));
 
@@ -502,6 +513,7 @@ export default function OutboundManager({
               skuName: best?.skuName || availableStock.find(s => s.skuId.toUpperCase() === skuId)?.skuName || skuId,
               qty: qtyNum,
               expiredDate: normEd,
+              productionCode: normPc,
               boxNumber: rawBox,
               orderNumber,
               ...customer,
@@ -510,7 +522,7 @@ export default function OutboundManager({
               matchedExpDate: best?.expiredDate || normEd || '-',
               isValid: false,
               error: totalAvailable === 0
-                ? (normEd ? `Stok SKU ${skuId} ED ${normEd} kosong` : `Stok SKU ${skuId} kosong`)
+                ? `Stok SKU ${skuId}${normEd ? ` ED ${normEd}` : ''}${normPc ? ` Kode Produksi ${normPc}` : ''} kosong`
                 : `Stok kurang (tersedia ${totalAvailable})`
             };
           }
@@ -530,12 +542,14 @@ export default function OutboundManager({
             skuName: best.skuName,
             qty: qtyNum,
             expiredDate: normEd,
+            productionCode: normPc,
             boxNumber: rawBox,
             orderNumber,
             ...customer,
             availableQty: totalAvailable,
             matchedLocation: best.location,
             matchedExpDate: best.expiredDate,
+            matchedProductionCode: best.productionCode || '',
             isValid: true
           };
         });
@@ -571,7 +585,8 @@ export default function OutboundManager({
             s.skuId.toUpperCase() === row.skuId &&
             isStockPickable(s) &&
             (remainingPool.get(s.id) || 0) > 0 &&
-            (!row.expiredDate || normalizeDateToDmy(s.expiredDate) === normalizeDateToDmy(row.expiredDate))
+            (!row.expiredDate || normalizeDateToDmy(s.expiredDate) === normalizeDateToDmy(row.expiredDate)) &&
+            (!row.productionCode || normalizeProductionCode(s.productionCode) === row.productionCode)
           )
           .sort((a, b) => parseDateForSort(a.expiredDate) - parseDateForSort(b.expiredDate));
 
@@ -592,6 +607,7 @@ export default function OutboundManager({
             skuId: c.skuId,
             skuName: c.skuName,
             expiredDate: c.expiredDate,
+            ...(c.productionCode ? { productionCode: c.productionCode } : {}),
             qty: take,
             location: c.location,
             scanned: true,
@@ -771,6 +787,7 @@ export default function OutboundManager({
       'No Box': item.batchNumber || '',
       'Lokasi Rak': item.location,
       'ED Barang': item.expiredDate || '',
+      'Kode Produksi': item.productionCode || '',
       'Gudang': item.warehouseName || item.warehouseId || 'WH-CENTRAL',
       'Petugas': item.createdBy || item.pickedBy || item.packedBy || '',
       'Status': item.status,
@@ -778,7 +795,7 @@ export default function OutboundManager({
     if (!rows.length) return;
     const workbook = XLSX.utils.book_new();
     const sheet = XLSX.utils.json_to_sheet(rows);
-    sheet['!cols'] = [22, 29, 21, 26, 18, 42, 12, 16, 16, 16, 26, 22, 16].map(wch => ({ wch }));
+    sheet['!cols'] = [22, 29, 21, 26, 18, 42, 12, 16, 16, 20, 16, 26, 22, 16].map(wch => ({ wch }));
     XLSX.utils.book_append_sheet(workbook, sheet, 'Outbound Cepat');
     XLSX.writeFile(workbook, 'Outbound_Cepat_Pilihan_' + new Date().toISOString().slice(0, 10) + '.xlsx');
   };
@@ -798,7 +815,7 @@ export default function OutboundManager({
       return;
     }
 
-    const headers = ['Waktu Selesai', 'No Dokumen', 'SKU ID', 'Nama Produk', 'Lokasi Rak', 'Expired Date', 'Qty (Pcs)', 'Gudang', 'Petugas', 'Status'];
+    const headers = ['Waktu Selesai', 'No Dokumen', 'SKU ID', 'Nama Produk', 'Lokasi Rak', 'Expired Date', 'Kode Produksi', 'Qty (Pcs)', 'Gudang', 'Petugas', 'Status'];
     const rows = searchedHistory.map(item => [
       `"${formatIsoDateTime(item.completedAt || item.timestamp)}"`,
       `"${item.referenceNumber}"`,
@@ -806,6 +823,7 @@ export default function OutboundManager({
       `"${(item.skuName || '').replace(/"/g, '""')}"`,
       `"${item.location}"`,
       `"${item.expiredDate || '-'}"`,
+      `"${(item.productionCode || '').replace(/"/g, '""')}"`,
       item.qty,
       `"${item.warehouseName || item.warehouseId || 'WH-CENTRAL'}"`,
       `"${item.createdBy || item.pickedBy || 'Operator'}"`,
@@ -1067,7 +1085,7 @@ export default function OutboundManager({
                             <td className="py-2 px-3 font-mono">{r.barcode || '-'}</td>
                             <td className="py-2 px-3 font-mono font-bold text-emerald-400">{r.skuId}</td>
                             <td className="py-2 px-3">{r.skuName}</td>
-                            <td className="py-2 px-3 font-mono">{r.matchedExpDate || r.expiredDate || '-'}</td>
+                            <td className="py-2 px-3 font-mono">{r.matchedExpDate || r.expiredDate || '-'}{(r.matchedProductionCode || r.productionCode) ? <span className="block text-[10px] text-amber-300">PC {r.matchedProductionCode || r.productionCode}</span> : null}</td>
                             <td className="py-2 px-3 font-mono">{r.boxNumber || '-'}</td>
                             <td className="py-2 px-3 text-right font-bold">{formatNumber(r.qty)}</td>
                             <td className="py-2 px-3 text-right">{formatNumber(r.availableQty)}</td>
@@ -1249,6 +1267,7 @@ export default function OutboundManager({
                                   {line.location}
                                 </span>
                                 <span className="text-slate-400">Exp: {line.expiredDate}</span>
+                                {line.productionCode && <span className="text-amber-300 font-mono">PC {line.productionCode}</span>}
                               </div>
                               <div className="flex items-center gap-2">
                                 <span>Tersedia: <strong className="text-white">{formatNumber(line.qty)}</strong> pcs</span>
@@ -1342,6 +1361,7 @@ export default function OutboundManager({
                               <Calendar className="w-3 h-3 text-slate-500" />
                               Exp: {item.expiredDate}
                             </span>
+                            {item.productionCode && <span className="font-mono text-amber-300">PC {item.productionCode}</span>}
                             <span className="flex items-center gap-1 text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
                               <CheckCircle className="w-3 h-3" />
                               Scan Ok
@@ -1625,6 +1645,7 @@ export default function OutboundManager({
                         </td>
                         <td className="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">
                           {item.expiredDate || '-'}
+                          {item.productionCode && <div className="text-[10px] text-amber-300">PC {item.productionCode}</div>}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-extrabold text-white text-sm whitespace-nowrap">
                           {formatNumber(item.qty)} <span className="text-[10px] font-normal text-slate-400">pcs</span>

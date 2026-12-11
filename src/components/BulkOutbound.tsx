@@ -153,6 +153,7 @@ export interface ParsedRow {
   allocatedLines: {
     location: string;
     expiredDate: string;
+    productionCode?: string;
     qtyAllocated: number;
   }[];
 }
@@ -515,7 +516,7 @@ export default function BulkOutbound({
     if (!lastPackedOrder) return;
     const dateStr = new Date().toLocaleString('id-ID');
     const itemsText = lastPackedOrder.items.map((item: any) => 
-      `- ${item.skuId} (${item.skuName}) | Rak: ${item.location} | Exp: ${item.expiredDate} | Qty: ${item.qty} pcs`
+      `- ${item.skuId} (${item.skuName}) | Rak: ${item.location} | Exp: ${item.expiredDate}${item.productionCode ? ` | PC: ${item.productionCode}` : ''} | Qty: ${item.qty} pcs`
     ).join('\n');
 
     const receiptText = `==================================
@@ -545,7 +546,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     if (!lastPackedOrder) return;
     const dateStr = new Date().toLocaleString('id-ID');
     const itemsText = lastPackedOrder.items.map((item: any) => 
-      `- ${item.skuId} (${item.skuName}) | Rak: ${item.location} | Exp: ${item.expiredDate} | Qty: ${item.qty} pcs`
+      `- ${item.skuId} (${item.skuName}) | Rak: ${item.location} | Exp: ${item.expiredDate}${item.productionCode ? ` | PC: ${item.productionCode}` : ''} | Qty: ${item.qty} pcs`
     ).join('\n');
 
     const receiptText = `==================================
@@ -1375,6 +1376,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         allocatedLines: result.allocated.map(a => ({
           location: a.stock.location,
           expiredDate: a.stock.expiredDate,
+          ...(a.stock.productionCode ? { productionCode: a.stock.productionCode } : {}),
           qtyAllocated: a.qty,
         }))
       });
@@ -1540,7 +1542,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     handleParseDataDirect(text, whOverride);
   };
 
-  const handleUpdateAllocation = (rowIndex: number, lineIndex: number, newLocation: string, newExpiredDate: string) => {
+  const handleUpdateAllocation = (rowIndex: number, lineIndex: number, newLocation: string, newExpiredDate: string, newProductionCode?: string) => {
     if (!isStockPickable({ location: newLocation, expiredDate: newExpiredDate, status: getExpiredStatus(newExpiredDate) })) {
       alert(`⚠️ LOKASI TIDAK LAYAK PICK:\nLokasi "${newLocation}" (Exp: ${newExpiredDate}) berstatus Rusak/Expired/Karantina/Buffer dan tidak dapat dialokasikan untuk outbound.`);
       return;
@@ -1553,7 +1555,8 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         return {
           ...line,
           location: newLocation,
-          expiredDate: newExpiredDate
+          expiredDate: newExpiredDate,
+          productionCode: newProductionCode || undefined
         };
       });
       return {
@@ -1589,14 +1592,14 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         .sort((a, b) => parseDateForSort(a.expiredDate).getTime() - parseDateForSort(b.expiredDate).getTime());
       const fallbackStock = stock.filter(item => (item.warehouseId || 'WH-CENTRAL').toUpperCase() === activeWh && item.skuId.toLowerCase() === row.skuId.toLowerCase() && isStockPickable(item));
 
-      const usedKeys = new Set(row.allocatedLines.map(l => `${l.location}||${l.expiredDate}`));
+      const usedKeys = new Set(row.allocatedLines.map(l => `${l.location}||${l.expiredDate}||${l.productionCode || ''}`));
       const usedEds = new Set(row.allocatedLines.map(l => l.expiredDate));
       const chosen =
         matchedStocks.find(s => !usedEds.has(s.expiredDate)) ||
-        matchedStocks.find(s => !usedKeys.has(`${s.location}||${s.expiredDate}`)) ||
+        matchedStocks.find(s => !usedKeys.has(`${s.location}||${s.expiredDate}||${s.productionCode || ''}`)) ||
         matchedStocks[0] ||
         fallbackStock[0] ||
-        { location: 'E1-01-01', expiredDate: '01/01/2028', qty: 0 };
+        { location: 'E1-01-01', expiredDate: '01/01/2028', productionCode: undefined as string | undefined, qty: 0 };
 
       const alreadyAllocated = row.allocatedLines.reduce((sum, l) => sum + (Number(l.qtyAllocated) || 0), 0);
       const remaining = Math.max(0, row.qty - alreadyAllocated);
@@ -1609,6 +1612,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           {
             location: chosen.location,
             expiredDate: chosen.expiredDate,
+            productionCode: chosen.productionCode || undefined,
             qtyAllocated: autoQty
           }
         ]
@@ -1652,6 +1656,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           skuId: row.skuId,
           skuName,
           expiredDate: alloc.expiredDate,
+          ...(alloc.productionCode ? { productionCode: alloc.productionCode } : {}),
           qty: alloc.qtyAllocated,
           location: alloc.location,
           scanned: !requirePacking, // if immediate, marked as scanned

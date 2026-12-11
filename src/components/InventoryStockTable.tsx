@@ -72,13 +72,13 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
               return <tr key={row.id} className={'stock-detail-row' + (!pickable ? ' stock-unpickable' : '')}>
                 <td className="stock-mobile-cell" colSpan={7}>
                   <div className="stock-mobile-location"><strong><MapPin size={15}/>{row.location}</strong><span className={`stock-status stock-status-${status.tone}`}>{status.label}</span></div>
-                  <div className="stock-mobile-meta">{warehouse} · {inventoryDateLabel(row, language)}</div>
+                  <div className="stock-mobile-meta">{warehouse} · {inventoryDateLabel(row, language)}{row.productionCode ? ` · PC ${row.productionCode}` : ''}</div>
                   <dl className="stock-mobile-quantities"><div><dt>{t('stock.physical')}</dt><dd>{formatNumber(breakdown.physicalQty)}</dd></div><div className={breakdown.lockedQty > 0 ? 'stock-allocated' : ''}><dt>{t('stock.allocated')}</dt><dd>{formatNumber(breakdown.lockedQty)}</dd></div><div className={pickable ? 'stock-available' : 'stock-held'}><dt>{t('stock.available')}</dt><dd>{formatNumber(breakdown.availableQty)}</dd></div></dl>
                   {!pickable && <p className="stock-held-note">{t('stock.unpickable')}</p>}
                   <div className="stock-mobile-footer">{packs(row)}{actions(row)}</div>
                 </td>
                 <td className="stock-desktop-cell"><strong className="stock-location"><MapPin size={15}/>{row.location}</strong><small className="stock-warehouse">{warehouse}</small></td>
-                <td className="stock-desktop-cell stock-date">{inventoryDateLabel(row, language)}</td>
+                <td className="stock-desktop-cell stock-date">{inventoryDateLabel(row, language)}{row.productionCode && <small className="stock-warehouse" title="Kode Produksi">PC {row.productionCode}</small>}</td>
                 <td className="stock-desktop-cell stock-number"><strong className="stock-quantity">{formatNumber(breakdown.physicalQty)}</strong>{packs(row)}</td>
                 <td className={'stock-desktop-cell stock-number' + (breakdown.lockedQty > 0 ? ' stock-allocated' : '')}><strong className="stock-quantity">{formatNumber(breakdown.lockedQty)}</strong>{breakdown.lockedQty > 0 && <small>{t('stock.unallocated')}</small>}</td>
                 <td className={'stock-desktop-cell stock-number ' + (pickable ? 'stock-available' : 'stock-held')}><strong className="stock-quantity">{formatNumber(breakdown.availableQty)}</strong>{!pickable && <small>{t('stock.unpickable')}</small>}</td>

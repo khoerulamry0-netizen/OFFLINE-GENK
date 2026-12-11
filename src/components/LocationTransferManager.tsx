@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { StockItem, DccLog } from '../types';
-import { formatNumber } from '../utils/calculations';
+import { formatNumber, normalizeDateToDmy, normalizeProductionCode } from '../utils/calculations';
 import * as XLSX from 'xlsx';
 import HistoryTransfer from './HistoryTransfer';
 import { 
@@ -27,6 +27,7 @@ interface LocationTransferManagerProps {
     skuId: string;
     qty: number;
     expiredDate: string;
+    productionCode?: string;
     fromLocation: string;
     toLocation: string;
     warehouseId?: string;
@@ -54,7 +55,7 @@ export default function LocationTransferManager({
   const [fromLoc, setFromLoc] = useState('');
   const [toLoc, setToLoc] = useState('');
   const [searchManual, setSearchManual] = useState('');
-  const [cart, setCart] = useState<{skuId: string, skuName: string, expiredDate: string, warehouseId?: string, maxQty: number, qty: number}[]>([]);
+  const [cart, setCart] = useState<{skuId: string, skuName: string, expiredDate: string, productionCode?: string, warehouseId?: string, maxQty: number, qty: number}[]>([]);
   
   // Bulk State
   const [inputText, setInputText] = useState('');
@@ -81,15 +82,16 @@ export default function LocationTransferManager({
   const sanitizeLocation = (val: string) => val.trim().toUpperCase();
 
   const addToCart = (item: StockItem) => {
-    const existing = cart.find(c => c.skuId === item.skuId && c.expiredDate === item.expiredDate && (c.warehouseId || 'WH-CENTRAL') === (item.warehouseId || 'WH-CENTRAL'));
+    const existing = cart.find(c => c.skuId === item.skuId && c.expiredDate === item.expiredDate && (c.productionCode || '') === (item.productionCode || '') && (c.warehouseId || 'WH-CENTRAL') === (item.warehouseId || 'WH-CENTRAL'));
     if (existing) {
-      alert('SKU ini sudah ada di daftar transfer. Silakan sesuaikan Qty-nya.');
+      alert('Batch SKU ini (ED dan kode produksi yang sama) sudah ada di daftar transfer. Silakan sesuaikan Qty-nya.');
       return;
     }
     setCart([...cart, {
       skuId: item.skuId,
       skuName: item.skuName,
       expiredDate: item.expiredDate,
+      productionCode: item.productionCode,
       warehouseId: item.warehouseId,
       maxQty: item.qty,
       qty: 1
@@ -123,6 +125,7 @@ export default function LocationTransferManager({
       skuId: c.skuId,
       qty: c.qty,
       expiredDate: c.expiredDate,
+      productionCode: c.productionCode,
       fromLocation: fromLoc,
       toLocation: toLoc,
       warehouseId: c.warehouseId,
@@ -141,11 +144,11 @@ export default function LocationTransferManager({
   const handleDownloadTemplate = () => {
     const wb = XLSX.utils.book_new();
     const wsData = [
-      ['Lokasi Asal', 'Lokasi Tujuan', 'SKU ID', 'Qty (Pcs)']
+      ['Lokasi Asal', 'Lokasi Tujuan', 'SKU ID', 'Qty (Pcs)', 'Expired Date (opsional)', 'Kode Produksi (opsional)']
     ];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     
-    ws['!cols'] = [{ wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 10 }];
+    ws['!cols'] = [{ wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 10 }, { wch: 22 }, { wch: 24 }];
     
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
     XLSX.writeFile(wb, 'Template_Transfer_Antar_Lokasi.xlsx');
@@ -163,11 +166,17 @@ export default function LocationTransferManager({
       const rToLoc = sanitizeLocation(cols[1] || '');
       const rSkuId = (cols[2] || '').trim().toUpperCase();
       const rQty = parseInt((cols[3] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+      const rEd = (cols[4] || '').trim() ? normalizeDateToDmy((cols[4] || '').trim()) : '';
+      const rPc = normalizeProductionCode(cols[5]);
       
       // Validation
       let isValid = true;
       let error = '';
-      let matchedStock = stock.find(s => s.skuId === rSkuId && s.location === rFromLoc);
+      // One lot only: narrow by ED and production code when given; several lots left means the row is ambiguous.
+      const lots = stock.filter(s => s.skuId === rSkuId && s.location === rFromLoc && s.qty > 0
+        && (!rEd || normalizeDateToDmy(s.expiredDate) === rEd)
+        && (!(cols[5] || '').trim() || normalizeProductionCode(s.productionCode) === rPc));
+      let matchedStock = lots.length === 1 ? lots[0] : undefined;
       
       if (!rFromLoc || !rToLoc || !rSkuId) {
         isValid = false;
@@ -178,6 +187,9 @@ export default function LocationTransferManager({
       } else if (rQty <= 0) {
         isValid = false;
         error = 'Qty tidak valid';
+      } else if (lots.length > 1) {
+        isValid = false;
+        error = 'Ada beberapa batch (ED / kode produksi). Isi kolom Expired Date dan/atau Kode Produksi';
       } else if (!matchedStock) {
         isValid = false;
         error = 'Stok tidak ditemukan di lokasi asal';
@@ -216,7 +228,7 @@ export default function LocationTransferManager({
         for (let i = 1; i < data.length; i++) {
           const row = data[i];
           if (row && row.length >= 3) {
-            text += `${row[0]}\t${row[1]}\t${row[2]}\t${row[3] || 1}\n`;
+            text += `${row[0]}\t${row[1]}\t${row[2]}\t${row[3] || 1}\t${row[4] ?? ''}\t${row[5] ?? ''}\n`;
           }
         }
         setInputText(text);
@@ -240,6 +252,7 @@ export default function LocationTransferManager({
       skuId: r.skuId,
       qty: r.qty,
       expiredDate: r.matchedStock.expiredDate,
+      productionCode: r.matchedStock.productionCode,
       fromLocation: r.fromLocation,
       toLocation: r.toLocation,
       warehouseId: r.matchedStock.warehouseId,
@@ -359,6 +372,7 @@ export default function LocationTransferManager({
                           <div className="font-mono font-bold text-emerald-400 text-xs">{s.skuId}</div>
                           <div className="text-white text-sm font-semibold truncate max-w-[200px] sm:max-w-[300px]">{s.skuName}</div>
                           <div className="text-slate-400 text-xs mt-0.5">Tersedia: <strong className="text-white">{s.qty}</strong> pcs</div>
+                          <div className="text-[10px] font-mono text-slate-500">ED {s.expiredDate}{s.productionCode ? <span className="text-sky-300"> · PC {s.productionCode}</span> : null}</div>
                         </div>
                         <button
                           onClick={() => addToCart(s)}
@@ -407,7 +421,7 @@ export default function LocationTransferManager({
                         <div className="flex-1 min-w-0">
                           <div className="font-mono font-bold text-slate-300 text-[10px]">{c.skuId}</div>
                           <div className="text-white text-xs font-semibold truncate">{c.skuName}</div>
-                          <div className="text-[10px] text-slate-500">Max: {c.maxQty}</div>
+                          <div className="text-[10px] text-slate-500">Max: {c.maxQty} · ED {c.expiredDate}{c.productionCode ? <span className="text-sky-300"> · PC {c.productionCode}</span> : null}</div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           <input 

@@ -361,6 +361,7 @@ export default function BatchDashboard({
           qty: o.qty,
           location: o.location,
           expiredDate: o.expiredDate,
+          productionCode: o.productionCode || undefined,
           orderNumber: o.orderNumber || oNumber,
           referenceNumber: o.referenceNumber
         }));

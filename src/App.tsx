@@ -27,7 +27,7 @@ import { branchSupportsOperation } from './utils/orderType';
 import { UnassignedOrdersBanner } from './components/UnassignedOrdersBanner';
 import type { ShippingManifest } from './components/CourierManifestManager';
 import type { MabangScreen } from './components/MabangWmsOutbound';
-import { calculatePackQuantities, getExpiredStatus, formatNumber, getProductPackSizes, deduplicateAndMergeStock, updateDynamicCatalogRegistry, normalizeDateToDmy, getCanonicalStockId, findStockIndex, isZoneOrUrbanLocation, getLockedStockSummary, isNoExpiryDate } from './utils/calculations';
+import { calculatePackQuantities, getExpiredStatus, formatNumber, getProductPackSizes, deduplicateAndMergeStock, updateDynamicCatalogRegistry, normalizeDateToDmy, getCanonicalStockId, findStockIndex, isZoneOrUrbanLocation, getLockedStockSummary, isNoExpiryDate, normalizeProductionCode } from './utils/calculations';
 import { buildCatalogLookupMap, getCatalogItemName, isPlaceholderSkuName, normalizeSkuKey, planCatalogStockBidirectionalSync, resolvePreferredSkuName } from './utils/catalogSync';
 import { buildSkuBrandMap, resolveOrderItemBrand } from './utils/historyOrderHelpers';
 import { BARCODE_MAP, findSkuId, getBarcodeForSku, updateDynamicBarcodeRegistry, getProductBrand } from './data/barcodeMap';
@@ -630,7 +630,8 @@ export default function App() {
     let cleanLoc = (item.location || 'E1-01-01').trim().toUpperCase();
     if (cleanLoc === 'RAK KAYU') cleanLoc = 'RACK DISPLAY';
 
-    const canonicalId = getCanonicalStockId(cleanSku, normEd, cleanLoc, item.warehouseId);
+    const productionCode = normalizeProductionCode(item.productionCode);
+    const canonicalId = getCanonicalStockId(cleanSku, normEd, cleanLoc, item.warehouseId, productionCode);
     const qty = Math.max(0, Math.floor(Number(item.qty) || 0));
 
     const { qtyCtnSize: catalogCtn, qtyInnerSize: catalogInner } = getProductPackSizes(cleanSku);
@@ -661,6 +662,7 @@ export default function App() {
       status: getStockStatus({...item,expiredDate:normEd,location:cleanLoc}),
       ...(item.brand ? { brand: item.brand } : {}),
       ...(item.barcode ? { barcode: item.barcode } : {}),
+      ...(productionCode ? { productionCode } : {}),
       ...(item.__wms_revision_document_id ? { __wms_revision_document_id: item.__wms_revision_document_id } : {}),
       ...(item.__wms_source_ids ? { __wms_source_ids: item.__wms_source_ids } : {}),
       ...(item.__wms_source_revisions ? { __wms_source_revisions: item.__wms_source_revisions } : {})
@@ -1845,17 +1847,18 @@ export default function App() {
       const expiredDate = normalizeDateToDmy(newItem.expiredDate) || 'No Expired';
       const location = newItem.location.trim().toUpperCase().replace(/^RAK KAYU$/, 'RACK DISPLAY');
       if (!skuId || !location) throw new Error('SKU dan lokasi wajib diisi.');
-      const id = getCanonicalStockId(skuId, expiredDate, location, wh);
-      const sourceCanonicalId = getCanonicalStockId(source.skuId, source.expiredDate, source.location, source.warehouseId || 'WH-CENTRAL');
+      const productionCode = normalizeProductionCode(newItem.productionCode);
+      const id = getCanonicalStockId(skuId, expiredDate, location, wh, productionCode);
+      const sourceCanonicalId = getCanonicalStockId(source.skuId, source.expiredDate, source.location, source.warehouseId || 'WH-CENTRAL', source.productionCode);
       const activeOrdersForBatch = orderHistoryRef.current.filter(
-        o => o.status === 'Pending' && o.qty > 0 && getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId) === sourceCanonicalId
+        o => o.status === 'Pending' && o.qty > 0 && getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId, o.productionCode) === sourceCanonicalId
       );
       if (activeOrdersForBatch.length > 0) {
         const orderRefs = Array.from(new Set(activeOrdersForBatch.map(o => o.referenceNumber).filter(Boolean)));
         const refSummary = `${orderRefs.slice(0, 5).join(', ')}${orderRefs.length > 5 ? ', ...' : ''}`;
         if (id !== sourceCanonicalId) {
           throw new Error(
-            `Tidak dapat mengubah Tanggal Kedaluwarsa, Lokasi, atau Gudang karena stok ini sedang terikat pada ${orderRefs.length || activeOrdersForBatch.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
+            `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, Lokasi, atau Gudang karena stok ini sedang terikat pada ${orderRefs.length || activeOrdersForBatch.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
           );
         }
         const lockedUnpickedQty = activeOrdersForBatch
@@ -1867,7 +1870,7 @@ export default function App() {
           );
         }
       }
-      const target = stock.find(s => s.id !== source.id && getCanonicalStockId(s.skuId,s.expiredDate,s.location,s.warehouseId || 'WH-CENTRAL') === id);
+      const target = stock.find(s => s.id !== source.id && getCanonicalStockId(s.skuId,s.expiredDate,s.location,s.warehouseId || 'WH-CENTRAL',s.productionCode) === id);
       const catalogMatch = catalogRef.current.find(c => normalizeSkuKey(c.skuId) === skuId);
       const userEditedName = String(newItem.skuName || '').trim();
       const userExplicitlyChangedName = userEditedName !== String(oldItem.skuName || '').trim();
@@ -1884,12 +1887,12 @@ export default function App() {
         ...(source.__wms_source_revisions || {}),
         ...(target?.__wms_source_revisions || {})
       };
-      const updated = {...newItem, skuName: resolvedSkuName, __wms_revision: id===source.id ? source.__wms_revision : target?.__wms_revision, __wms_revision_document_id: id===source.id ? source.__wms_revision_document_id : target?.__wms_revision_document_id, __wms_source_ids: sourceIds, __wms_source_revisions: sourceRevisions, id, skuId, location, expiredDate, warehouseId:wh, qty, ...calculatePackQuantities(qty,newItem.qtyCtnSize,newItem.qtyInnerSize),status:getExpiredStatus(expiredDate)};
+      const updated = {...newItem, skuName: resolvedSkuName, __wms_revision: id===source.id ? source.__wms_revision : target?.__wms_revision, __wms_revision_document_id: id===source.id ? source.__wms_revision_document_id : target?.__wms_revision_document_id, __wms_source_ids: sourceIds, __wms_source_revisions: sourceRevisions, id, skuId, location, expiredDate, productionCode: productionCode || undefined, warehouseId:wh, qty, ...calculatePackQuantities(qty,newItem.qtyCtnSize,newItem.qtyInnerSize),status:getExpiredStatus(expiredDate)};
       const batch = writeBatch(db);
       if (source.id !== id) batch.delete(doc(db,'stock',source.id));
       if (target && target.id !== id) batch.delete(doc(db,'stock',target.id));
       batch.set(doc(db,'stock',id),sanitizeStockDocForSupabase(updated));
-      batch.set(doc(db,'logs','log_edit_'+crypto.randomUUID()),{timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId,skuName:resolvedSkuName,qty:Math.abs(newItem.qty-source.qty),locationFrom:source.location,locationTo:location,warehouseId:wh,description:'Edit stok: '+source.qty+' -> '+newItem.qty,user:currentUser?.fullName || 'Admin'});
+      batch.set(doc(db,'logs','log_edit_'+crypto.randomUUID()),{timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId,skuName:resolvedSkuName,qty:Math.abs(newItem.qty-source.qty),locationFrom:source.location,locationTo:location,warehouseId:wh,expiredDate,...(productionCode?{productionCode}:{}),description:'Edit stok: '+source.qty+' -> '+newItem.qty+(normalizeProductionCode(source.productionCode)!==productionCode?' · Kode Produksi: '+(normalizeProductionCode(source.productionCode)||'-')+' -> '+(productionCode||'-'):''),user:currentUser?.fullName || 'Admin'});
 
       let nextCatalogAfterEdit: CatalogItem[] | null = null;
       if (!isPlaceholderSkuName(skuId, resolvedSkuName)) {
@@ -1953,12 +1956,13 @@ export default function App() {
       skuId: cleanSku || newItem.skuId,
       skuName: resolvedSkuName,
       expiredDate: normalizedEd,
+      productionCode: normalizeProductionCode(newItem.productionCode) || undefined,
       qty: sanitizedQty
     };
-    const id = getCanonicalStockId(sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, sanitizedItem.warehouseId);
+    const id = getCanonicalStockId(sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, sanitizedItem.warehouseId, sanitizedItem.productionCode);
     
-    // Check if exactly same SKU-Loc-Exp already exists
-    const existingIdx = findStockIndex(stock, sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, id, sanitizedItem.warehouseId);
+    // Check if exactly same SKU-Loc-Exp-ProductionCode already exists
+    const existingIdx = findStockIndex(stock, sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, id, sanitizedItem.warehouseId, sanitizedItem.productionCode);
 
     let updatedList = [...stock];
     if (existingIdx > -1) {
@@ -1995,6 +1999,8 @@ export default function App() {
       locationFrom: 'Staging Inbound',
       locationTo: newItem.location,
       qty: newItem.qty,
+      expiredDate: sanitizedItem.expiredDate,
+      ...(sanitizedItem.productionCode ? { productionCode: sanitizedItem.productionCode } : {}),
       description: `Penerimaan inbound barang baru ke lokasi ${newItem.location}`,
       warehouseId: sanitizedItem.warehouseId || 'WH-CENTRAL',
       warehouseName: sanitizedItem.warehouseName,
@@ -2052,13 +2058,14 @@ export default function App() {
       const sanitizedItem = {
         ...newItem,
         expiredDate: normalizedEd,
+        productionCode: normalizeProductionCode(newItem.productionCode) || undefined,
         qty: sanitizedQty,
         qtyCtn: splitsInit.qtyCtn,
         qtyInner: splitsInit.qtyInner,
         qtyLoose: splitsInit.qtyLoose
       };
-      const id = getCanonicalStockId(sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, sanitizedItem.warehouseId);
-      const existingIdx = findStockIndex(updatedList, sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, id, sanitizedItem.warehouseId);
+      const id = getCanonicalStockId(sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, sanitizedItem.warehouseId, sanitizedItem.productionCode);
+      const existingIdx = findStockIndex(updatedList, sanitizedItem.skuId, sanitizedItem.expiredDate, sanitizedItem.location, id, sanitizedItem.warehouseId, sanitizedItem.productionCode);
 
       if (existingIdx > -1) {
         const existing = updatedList[existingIdx];
@@ -2090,6 +2097,8 @@ export default function App() {
         locationFrom: 'Staging Inbound',
         locationTo: newItem.location,
         qty: sanitizedQty,
+        expiredDate: sanitizedItem.expiredDate,
+        ...(sanitizedItem.productionCode ? { productionCode: sanitizedItem.productionCode } : {}),
         description: `Penerimaan inbound barang baru ke lokasi ${newItem.location}`,
         warehouseId: sanitizedItem.warehouseId || 'WH-CENTRAL',
         warehouseName: sanitizedItem.warehouseName,
@@ -2114,12 +2123,12 @@ export default function App() {
 
   // 3. Delete a stock row completely
   const handleDeleteStockItem = (id: string) => {
-    const deletedItem = stock.find(item => item.id === id || getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId) === id);
+    const deletedItem = stock.find(item => item.id === id || getCanonicalStockId(item.skuId, item.expiredDate, item.location, item.warehouseId, item.productionCode) === id);
     if (!deletedItem) return;
 
-    const sourceCanonicalId = getCanonicalStockId(deletedItem.skuId, deletedItem.expiredDate, deletedItem.location, deletedItem.warehouseId || 'WH-CENTRAL');
+    const sourceCanonicalId = getCanonicalStockId(deletedItem.skuId, deletedItem.expiredDate, deletedItem.location, deletedItem.warehouseId || 'WH-CENTRAL', deletedItem.productionCode);
     const activeOrdersForBatch = orderHistoryRef.current.filter(
-      o => o.status === 'Pending' && o.qty > 0 && getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId) === sourceCanonicalId
+      o => o.status === 'Pending' && o.qty > 0 && getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId, o.productionCode) === sourceCanonicalId
     );
     if (activeOrdersForBatch.length > 0) {
       const orderRefs = Array.from(new Set(activeOrdersForBatch.map(o => o.referenceNumber).filter(Boolean)));
@@ -2172,7 +2181,7 @@ export default function App() {
       for(const o of planned.orders){
         batch.set({...doc(db,'orders',o.id),expectedRevision:null},o);
         const id='log_out_'+crypto.randomUUID();
-        batch.set({...doc(db,'logs',id),expectedRevision:null},{id,timestamp,type:planned.draft?'ADJUSTMENT':'OUTBOUND',skuId:o.skuId,skuName:o.skuName,qty:o.qty,locationFrom:planned.draft?'Input Order Baru':o.location,locationTo:planned.draft?o.location:'DISPATCH / DOCK',warehouseId:o.warehouseId,expiredDate:o.expiredDate,user:currentUser?.fullName||'Operator',description:(planned.draft?'Draft order, menunggu picking: ':'Outbound langsung: ')+o.referenceNumber});
+        batch.set({...doc(db,'logs',id),expectedRevision:null},{id,timestamp,type:planned.draft?'ADJUSTMENT':'OUTBOUND',skuId:o.skuId,skuName:o.skuName,qty:o.qty,locationFrom:planned.draft?'Input Order Baru':o.location,locationTo:planned.draft?o.location:'DISPATCH / DOCK',warehouseId:o.warehouseId,expiredDate:o.expiredDate,...(o.productionCode?{productionCode:o.productionCode}:{}),user:currentUser?.fullName||'Operator',description:(planned.draft?'Draft order, menunggu picking: ':'Outbound langsung: ')+o.referenceNumber});
       }
       const groups=new Map<string,OutboundItem[]>();
       for(const o of planned.orders){const name=o.batchNumber||o.referenceNumber;groups.set(name,[...(groups.get(name)||[]),o]);}
@@ -2189,7 +2198,7 @@ export default function App() {
         for(const o of planned.orders){
           upserts.push({collection_name:'orders',document_id:o.id,expected_revision:null,merge:false,payload:o});
           const id='log_out_'+crypto.randomUUID();
-          upserts.push({collection_name:'logs',document_id:id,expected_revision:null,merge:false,payload:{id,timestamp,type:'OUTBOUND',skuId:o.skuId,skuName:o.skuName,qty:o.qty,locationFrom:o.location,locationTo:'DISPATCH / DOCK',warehouseId:o.warehouseId,expiredDate:o.expiredDate,user:currentUser?.fullName||'Operator',description:'Outbound langsung: '+o.referenceNumber}});
+          upserts.push({collection_name:'logs',document_id:id,expected_revision:null,merge:false,payload:{id,timestamp,type:'OUTBOUND',skuId:o.skuId,skuName:o.skuName,qty:o.qty,locationFrom:o.location,locationTo:'DISPATCH / DOCK',warehouseId:o.warehouseId,expiredDate:o.expiredDate,...(o.productionCode?{productionCode:o.productionCode}:{}),user:currentUser?.fullName||'Operator',description:'Outbound langsung: '+o.referenceNumber}});
         }
         for(const [name,items] of groups){
           const prior=batchesRef.current.find(b=>b.batchNumber===name);
@@ -2282,6 +2291,7 @@ export default function App() {
             qty: it.qty,
             location: it.location,
             expiredDate: it.expiredDate,
+            ...(it.productionCode ? { productionCode: it.productionCode } : {}),
             orderNumber: it.orderNumber,
             referenceNumber: it.referenceNumber
           }))
@@ -2622,7 +2632,7 @@ export default function App() {
       for (const o of planned.orders) batch.set({ ...doc(db, 'orders', o.id), expectedRevision: (o as any).__wms_revision ?? null }, { ...o, scanned: true, completedAt: o.completedAt || timestamp });
       for (const o of planned.orders) {
         const id = 'log_out_' + crypto.randomUUID();
-        batch.set({ ...doc(db, 'logs', id), expectedRevision: null }, { id, timestamp, type: 'OUTBOUND', skuId: o.skuId, skuName: o.skuName, qty: o.qty, locationFrom: o.location, locationTo: 'DISPATCH / DOCK', warehouseId: o.warehouseId, expiredDate: o.expiredDate, user, description: 'Outbound langsung (impor Excel): ' + o.referenceNumber });
+        batch.set({ ...doc(db, 'logs', id), expectedRevision: null }, { id, timestamp, type: 'OUTBOUND', skuId: o.skuId, skuName: o.skuName, qty: o.qty, locationFrom: o.location, locationTo: 'DISPATCH / DOCK', warehouseId: o.warehouseId, expiredDate: o.expiredDate, ...(o.productionCode ? { productionCode: o.productionCode } : {}), user, description: 'Outbound langsung (impor Excel): ' + o.referenceNumber });
       }
       if (branchAtStart !== getActiveBranch()) throw new Error('Cabang berubah.');
       await batch.commit();

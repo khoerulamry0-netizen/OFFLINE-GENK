@@ -199,7 +199,7 @@ export function buildBranchExceptionReport(
       timestamp: '',
       reference: `${s.skuId || 'SKU'} @ ${s.location || '-'}`,
       title: `Stok ${computed === 'Karantina' ? 'Karantina / QC Hold' : computed}`,
-      detail: `${s.skuName || s.skuId || ''} · ED ${s.expiredDate || 'No Expired'} · Rak ${s.location || '-'}`,
+      detail: `${s.skuName || s.skuId || ''} · ED ${s.expiredDate || 'No Expired'}${s.productionCode ? ` · PC ${s.productionCode}` : ''} · Rak ${s.location || '-'}`,
       actor: s.warehouseName || s.warehouseId || 'Gudang',
       qty
     });

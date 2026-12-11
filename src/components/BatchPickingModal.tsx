@@ -41,6 +41,7 @@ export interface ConsolidatedPickItem {
   skuName: string;
   location: string;
   expiredDate: string;
+  productionCode?: string;
   totalQty: number;
   qtyCtnSize: number;
   qtyPackSize: number;
@@ -147,7 +148,7 @@ export default function BatchPickingModal({
       grp.items.forEach(item => {
         // Unique consolidated picking key: Warehouse + SKU + Location + ExpDate
         const whKey = (item.warehouseId || 'WH-CENTRAL').toUpperCase();
-        const key = `${whKey}__${item.skuId.toUpperCase()}__${item.location.toUpperCase()}__${item.expiredDate}`;
+        const key = `${whKey}__${item.skuId.toUpperCase()}__${item.location.toUpperCase()}__${item.expiredDate}__${item.productionCode || ''}`;
         
         if (!itemMap.has(key)) {
           const pack = getProductPackSizes(item.skuId);
@@ -157,6 +158,7 @@ export default function BatchPickingModal({
             skuName: item.skuName,
             location: item.location.toUpperCase(),
             expiredDate: item.expiredDate,
+            productionCode: item.productionCode || undefined,
             totalQty: 0,
             qtyCtnSize: pack.qtyCtnSize,
             qtyPackSize: pack.qtyInnerSize,
@@ -787,7 +789,7 @@ export default function BatchPickingModal({
                     <div className="font-mono font-bold">{item.skuId}</div>
                     <div>{item.skuName}</div>
                   </td>
-                  <td className="p-2 text-center font-mono">{item.expiredDate}</td>
+                  <td className="p-2 text-center font-mono">{item.expiredDate}{item.productionCode && <div className="text-[10px]">PC {item.productionCode}</div>}</td>
                   <td className="p-2 text-right font-bold text-sm">{item.totalQty} pcs</td>
                   <td className="p-2 text-[10px]">
                     {item.orderBreakdowns.map(o => `${o.referenceNumber} (${o.qty} pcs)`).join(', ')}

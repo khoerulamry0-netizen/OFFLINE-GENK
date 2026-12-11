@@ -4,7 +4,7 @@ import {getInventorySkuTotals,groupStockBySku,inventoryDateLabel,inventoryStatus
 import StockPurge from './StockPurge';
 import ModalFrame from './ModalFrame';
 import {getActiveBranch} from '../supabase';
-import {getStockStatus,isStockPickable} from '../utils/calculations';
+import {getStockStatus,isStockPickable,normalizeProductionCode} from '../utils/calculations';
 import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useMemo } from 'react';
 import { StockItem, DccLog, OutboundItem, Warehouse, CatalogItem } from '../types';
@@ -210,6 +210,7 @@ export default function InventoryList({
       skuId: string;
       skuName: string;
       expiredDate: string;
+      productionCode?: string;
       location: string;
       qty: number;
       qtyCtnSize: number;
@@ -261,7 +262,8 @@ export default function InventoryList({
       location: 3,
       qty: 4,
       qtyCtnSize: 5,
-      qtyInnerSize: 6
+      qtyInnerSize: 6,
+      productionCode: -1
     };
     let hasHeader = false;
 
@@ -285,9 +287,11 @@ export default function InventoryList({
         headerLineIdx = i;
         hasHeader = true;
 
+        // The production code column ("Kode Produksi") must never be read as the SKU / name column.
+        const foundPc = partsLower.findIndex(p => /kode produksi|production code|kode prod\b|lot number|no\.? lot|^lot$/.test(p));
         const findIdx = (keywords: string[]) => {
-          const exact = partsLower.findIndex(p => keywords.includes(p));
-          return exact >= 0 ? exact : partsLower.findIndex(p => keywords.some(k => k.length > 2 && p.includes(k)));
+          const exact = partsLower.findIndex((p, i) => i !== foundPc && keywords.includes(p));
+          return exact >= 0 ? exact : partsLower.findIndex((p, i) => i !== foundPc && keywords.some(k => k.length > 2 && p.includes(k)));
         };
 
         const foundSku = findIdx(['sku id', 'sku', 'kode sku', 'kode barang', 'kode produk', 'kode', 'item code', 'id']);
@@ -306,6 +310,7 @@ export default function InventoryList({
           qty: foundQty !== -1 ? foundQty : (parts.length > 4 ? 4 : parts.length - 1),
           qtyCtnSize: foundCtn !== -1 ? foundCtn : -1,
           qtyInnerSize: foundInner !== -1 ? foundInner : -1,
+          productionCode: foundPc,
         };
         break;
       }
@@ -395,6 +400,7 @@ export default function InventoryList({
         skuId: normSku,
         skuName: resolvePreferredSkuName(normSku, rawSkuName, getCatalogItemName(catMatch)),
         expiredDate: (expiredDate && expiredDate !== '-') ? expiredDate : 'No Expired',
+        productionCode: normalizeProductionCode(getColStr(headerIdxs.productionCode)) || undefined,
         location: rawLocation || 'STAGE-01',
         qty: isNaN(qty) ? 0 : qty,
         qtyCtnSize,
@@ -409,17 +415,17 @@ export default function InventoryList({
 
   // Load a small generic import example
   const handleLoadSampleTemplate = () => {
-    const template = `SKU ID\tSKU Name\tExpired Date\tLocation\tQty\tQty/Ctn Size\tQty/Inner Size
-SKU-001\tProduk Contoh 1\t31/12/2027\tRAK-A01\t240\t24\t1
-SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
+    const template = `SKU ID\tSKU Name\tExpired Date\tLocation\tQty\tQty/Ctn Size\tQty/Inner Size\tKode Produksi
+SKU-001\tProduk Contoh 1\t31/12/2027\tRAK-A01\t240\t24\t1\tP2712A
+SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     setImportText(template);
   };
 
   // Turn current warehouse stock back into Excel edit layout dynamically
   const handleLoadInitialStockToImport = () => {
-    const headers = "SKU ID\tSKU Name\tExpired Date\tLocation\tQty\tQty/Ctn Size\tQty/Inner Size\n";
+    const headers = "SKU ID\tSKU Name\tExpired Date\tLocation\tQty\tQty/Ctn Size\tQty/Inner Size\tKode Produksi\n";
     const rows = stock.map(item => 
-      `${item.skuId}\t${item.skuName}\t${item.expiredDate}\t${item.location}\t${item.qty}\t${item.qtyCtnSize}\t${item.qtyInnerSize}`
+      `${item.skuId}\t${item.skuName}\t${item.expiredDate}\t${item.location}\t${item.qty}\t${item.qtyCtnSize}\t${item.qtyInnerSize}\t${item.productionCode || ''}`
     ).join('\n');
     setImportText(headers + rows);
   };
@@ -517,7 +523,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
     const targetWarehouseId = selectedWarehouse && selectedWarehouse !== 'ALL' ? selectedWarehouse : 'WH-CENTRAL';
     const groupedRows = new Map<string, (typeof sourceRows)[number]>();
     for (const row of sourceRows) {
-      const id = getCanonicalStockId(row.skuId, row.expiredDate, row.location, targetWarehouseId);
+      const id = getCanonicalStockId(row.skuId, row.expiredDate, row.location, targetWarehouseId, row.productionCode);
       const existing = groupedRows.get(id);
       groupedRows.set(id, existing ? { ...existing, qty: existing.qty + row.qty } : row);
     }
@@ -536,10 +542,11 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
         const splits = calculatePackQuantities(item.qty, item.qtyCtnSize, item.qtyInnerSize);
         const status = getExpiredStatus(item.expiredDate);
         return {
-          id: getCanonicalStockId(item.skuId, item.expiredDate, item.location, targetWarehouseId),
+          id: getCanonicalStockId(item.skuId, item.expiredDate, item.location, targetWarehouseId, item.productionCode),
           skuId: item.skuId,
           skuName: item.skuName,
           expiredDate: normalizeDateToDmy(item.expiredDate),
+          productionCode: item.productionCode,
           location: item.location,
           qty: item.qty,
           qtyCtnSize: item.qtyCtnSize,
@@ -558,7 +565,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
       const currentStockClone: StockItem[] = JSON.parse(JSON.stringify(stock));
 
       validRows.forEach(item => {
-        const targetId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, targetWarehouseId);
+        const targetId = getCanonicalStockId(item.skuId, item.expiredDate, item.location, targetWarehouseId, item.productionCode);
         const existingIdx = currentStockClone.findIndex(s => s.id === targetId);
 
         if (existingIdx > -1) {
@@ -595,6 +602,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
             skuId: item.skuId,
             skuName: item.skuName,
             expiredDate: item.expiredDate,
+            productionCode: item.productionCode,
             location: item.location,
             qty: item.qty,
             qtyCtnSize: item.qtyCtnSize,
@@ -707,6 +715,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
   const [formSkuId, setFormSkuId] = useState('');
   const [formSkuName, setFormSkuName] = useState('');
   const [formExpiredDate, setFormExpiredDate] = useState('');
+  const [formProductionCode, setFormProductionCode] = useState('');
   const [formLocation, setFormLocation] = useState('');
   const [formWarehouseId, setFormWarehouseId] = useState<string>('WH-CENTRAL');
   const [formCtnSize, setFormCtnSize] = useState(720);
@@ -798,6 +807,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
     setFormSkuId('');
     setFormSkuName('');
     setFormExpiredDate('');
+    setFormProductionCode('');
     setFormLocation('');
     setFormWarehouseId(selectedWarehouse !== 'ALL' ? selectedWarehouse : 'WH-CENTRAL');
     setFormCtnSize(720);
@@ -821,6 +831,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
     // Maintain standard DD/MM/YYYY format
     const initialDate = item.expiredDate ? normalizeDateToDmy(item.expiredDate) : '';
     setFormExpiredDate(initialDate !== '-' && initialDate !== 'No Expired' ? initialDate : (item.expiredDate || ''));
+    setFormProductionCode(item.productionCode || '');
     
     setFormLocation(item.location);
     setFormCtnSize(item.qtyCtnSize);
@@ -851,13 +862,14 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
       editingItem.skuId,
       editingItem.expiredDate,
       editingItem.location,
-      editingItem.warehouseId || 'WH-CENTRAL'
+      editingItem.warehouseId || 'WH-CENTRAL',
+      editingItem.productionCode
     );
     const matched = (orderHistory || []).filter(
       o =>
         o.status === 'Pending' &&
         o.qty > 0 &&
-        getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId || 'WH-CENTRAL') === targetKey
+        getCanonicalStockId(o.skuId, o.expiredDate, o.location, o.warehouseId || 'WH-CENTRAL', o.productionCode) === targetKey
     );
     const refs = Array.from(new Set(matched.map(o => o.referenceNumber).filter(Boolean)));
     const lockedUnpickedQty = matched.filter(o => o.stockDeducted !== true).reduce((sum, o) => sum + o.qty, 0);
@@ -903,6 +915,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
       skuId: formSkuId,
       skuName: formSkuName,
       expiredDate: normalizedEd,
+      productionCode: normalizeProductionCode(formProductionCode) || undefined,
       location: formLocation,
       qty: calculatedQty,
       qtyCtnSize: formCtnSize,
@@ -941,14 +954,15 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
     let cleanLoc = (formLocation || '').trim().toUpperCase();
     if (cleanLoc === 'RAK KAYU') cleanLoc = 'RACK DISPLAY';
 
-    const newCanonicalId = getCanonicalStockId(cleanSku, normalizedEd, cleanLoc, formWarehouseId);
+    const cleanPc = normalizeProductionCode(formProductionCode);
+    const newCanonicalId = getCanonicalStockId(cleanSku, normalizedEd, cleanLoc, formWarehouseId, cleanPc);
     const oldWh = editingItem.warehouseId || 'WH-CENTRAL';
-    const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh);
+    const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh, editingItem.productionCode);
     if (editingItemActiveOrders.hasActiveOrders) {
       const refSummary = `${editingItemActiveOrders.refs.slice(0, 5).join(', ')}${editingItemActiveOrders.refs.length > 5 ? ', ...' : ''}`;
       if (newCanonicalId !== oldCanonicalId) {
         alert(
-          `Tidak dapat mengubah Tanggal Kedaluwarsa, Lokasi, atau Gudang karena stok ini sedang terikat pada ${editingItemActiveOrders.refs.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
+          `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, Lokasi, atau Gudang karena stok ini sedang terikat pada ${editingItemActiveOrders.refs.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
         );
         return;
       }
@@ -967,6 +981,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
       skuId: cleanSku,
       skuName: formSkuName.trim(),
       expiredDate: normalizedEd,
+      productionCode: cleanPc || undefined,
       location: cleanLoc,
       qty: calculatedQty,
       qtyCtnSize: formCtnSize,
@@ -983,7 +998,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
       if (!await onEditStockItem(updatedItem, editingItem)) return;
     } else {
       const oldWh = editingItem.warehouseId || 'WH-CENTRAL';
-      const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh);
+      const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh, editingItem.productionCode);
       let updatedStock = stock.filter(item => item.id !== editingItem.id && item.id !== oldCanonicalId);
       const existingIdx = updatedStock.findIndex(item => item.id === newCanonicalId);
       if (existingIdx > -1) {
@@ -1025,6 +1040,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
         item.skuId.toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.skuName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (item.productionCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         itemBarcode.includes(searchTerm.toLowerCase());
       
       const itemWh = (item.warehouseId || 'WH-CENTRAL').toUpperCase();
@@ -1097,6 +1113,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
           'Brand': brand,
           'Nama Barang': item.skuName,
           'Kedaluwarsa': inventoryDateLabel(item),
+          'Kode Produksi': item.productionCode || '',
           'Lokasi': item.location,
           'Dialokasikan (belum dipick)': breakdown.lockedQty,
           'Qty Lokasi (Fisik)': item.qty,
@@ -1699,6 +1716,19 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
                   )}
                 </div>
 
+                {/* Production code (optional) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Kode Produksi <span className="normal-case font-medium text-slate-500">(opsional)</span></label>
+                  <input
+                    type="text"
+                    maxLength={64}
+                    placeholder="Kosongkan bila tidak ada"
+                    value={formProductionCode}
+                    onChange={(e) => setFormProductionCode(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 text-sm bg-[#161B25] border border-slate-800 text-slate-100 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all font-mono uppercase"
+                  />
+                </div>
+
                 {/* Location */}
                 <div className="flex flex-col">
                   <div className="flex justify-between items-center mb-1">
@@ -2009,6 +2039,21 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
                       })()}
                     </div>
                   )}
+                </div>
+
+                {/* Production code (optional) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Kode Produksi <span className="normal-case font-medium text-slate-500">(opsional)</span></label>
+                  <input
+                    type="text"
+                    maxLength={64}
+                    placeholder="Kosongkan bila tidak ada"
+                    value={formProductionCode}
+                    onChange={(e) => setFormProductionCode(e.target.value.toUpperCase())}
+                    disabled={editingItemActiveOrders.hasActiveOrders}
+                    title={editingItemActiveOrders.hasActiveOrders ? 'Terkunci: stok terikat order berjalan' : undefined}
+                    className="w-full px-3 py-2 text-sm bg-[#161B25] border border-slate-800 text-slate-100 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all font-mono uppercase"
+                  />
                 </div>
 
                 {/* Location */}
@@ -2406,7 +2451,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
                             <tr key={index} className="hover:bg-slate-800/20 text-slate-300">
                               <td className="py-2 px-3 font-mono font-bold text-indigo-300">{row.skuId}</td>
                               <td className="py-2 px-3 truncate max-w-[150px]">{row.skuName}</td>
-                              <td className="py-2 px-3 text-center font-mono">{row.expiredDate}</td>
+                              <td className="py-2 px-3 text-center font-mono">{row.expiredDate}{row.productionCode && <div className="text-[10px] text-sky-300">PC {row.productionCode}</div>}</td>
                               <td className="py-2 px-3 text-center font-mono text-indigo-400">{row.location}</td>
                               <td className="py-2 px-3 text-right font-bold text-white">{formatNumber(row.qty)}</td>
                               <td className="py-2 px-3 text-center">
@@ -2768,6 +2813,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
                   <div className="flex flex-col">
                     <span className="text-[7px] font-bold text-gray-400 uppercase">EXPIRED DATE</span>
                     <span className="text-[10px] font-mono font-bold">{activePrintItem.expiredDate}</span>
+                    {activePrintItem.productionCode && <span className="text-[8px] font-mono font-bold">PC: {activePrintItem.productionCode}</span>}
                   </div>
                   
                   {/* Barcode QR */}
@@ -2945,6 +2991,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1`;
               <div className="flex flex-col">
                 <span className="text-[8px] font-bold text-gray-500">EXPIRED DATE</span>
                 <span className="text-xs font-mono font-bold mt-0.5">{activePrintItem.expiredDate}</span>
+                {activePrintItem.productionCode && <span className="text-[10px] font-mono font-bold">PC: {activePrintItem.productionCode}</span>}
               </div>
               
               {/* Barcode QR Graphic */}

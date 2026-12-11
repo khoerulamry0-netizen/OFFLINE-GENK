@@ -8,7 +8,7 @@ export function prepareOrderCompletion(stock:StockItem[],history:OutboundItem[],
  const refs=new Set(updates.map(u=>u.refNum)), originals=history.filter(o=>refs.has(o.referenceNumber)&&o.status==='Pending');
  const others=history.filter(o=>!refs.has(o.referenceNumber)),reserved=getLockedStockSummary(others);
  const pool=stock.map(s=>({...s})),initialQtyById=new Map(stock.map(s=>[s.id,s.qty])),changed=new Set<string>(),orders:OutboundItem[]=[];
- const key=(o:StockItem|OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId);
+ const key=(o:StockItem|OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId,o.productionCode);
  const find=(o:StockItem|OutboundItem)=>{const candidates=pool.filter(s=>key(s)===key(o));if(candidates.length!==1)throw new Error('Stok SKU '+o.skuId+' di '+o.location+' / '+(o.warehouseId||'WH-CENTRAL')+' tidak ditemukan atau ambigu.');return candidates[0];};
  const totals=(items:OutboundItem[])=>{const t:Record<string,number>={};for(const o of items){const k=JSON.stringify([(o.warehouseId||'WH-CENTRAL').trim().toUpperCase(),o.skuId.trim().toUpperCase()]);t[k]=(t[k]||0)+o.qty;}return JSON.stringify(Object.entries(t).sort());};
  // Refund every previous allocation before validating the final combined allocation.
@@ -43,7 +43,7 @@ export function prepareOrderCompletion(stock:StockItem[],history:OutboundItem[],
    const prior=old.find(o=>o.id===item.id),id=prior?.id||'ord_pick_'+crypto.randomUUID();
    const isNoExp = isNoExpiryDate(s.expiredDate);
    const cleanEd = isNoExp ? 'No Expired' : (normalizeDateToDmy(s.expiredDate) || s.expiredDate);
-   const mapped={...item,id,__wms_revision:prior?(prior as any).__wms_revision:undefined,skuName:s.skuName,warehouseId:s.warehouseId||'WH-CENTRAL',expiredDate:cleanEd,location:s.location,timestamp:prior?.timestamp||new Date().toISOString(),pickedAt:prior?.pickedAt || new Date().toISOString(),picked:true,isPicked:true,stockDeducted:true,completedAt:!u.isPicking&&item.status==='Completed'?new Date().toISOString():prior?.completedAt,status:u.isPicking?'Pending':item.status} as OutboundItem;
+   const mapped={...item,id,__wms_revision:prior?(prior as any).__wms_revision:undefined,skuName:s.skuName,warehouseId:s.warehouseId||'WH-CENTRAL',expiredDate:cleanEd,productionCode:s.productionCode||undefined,location:s.location,timestamp:prior?.timestamp||new Date().toISOString(),pickedAt:prior?.pickedAt || new Date().toISOString(),picked:true,isPicked:true,stockDeducted:true,completedAt:!u.isPicking&&item.status==='Completed'?new Date().toISOString():prior?.completedAt,status:u.isPicking?'Pending':item.status} as OutboundItem;
    delete mapped.pickingBy;delete mapped.pickingStartedAt;delete mapped.packingBy;delete mapped.packingStartedAt;
    orders.push(mapped);
   }

@@ -17,6 +17,7 @@ import {
   getStockStatus,
   isNoExpiryDate,
   updateDynamicCatalogRegistry,
+  normalizeProductionCode,
 } from '../utils/calculations';
 import { resolvePreferredSkuName } from '../utils/catalogSync';
 import { ensureCentralWarehouse } from '../utils/warehouseRouting';
@@ -111,6 +112,7 @@ interface ParsedInboundRow {
   qty: number;
   location: string;
   expiredDate: string;
+  productionCode?: string;
   poNumber?: string;
   supplierName?: string;
   notes?: string;
@@ -408,6 +410,7 @@ export default function InboundManager({
   const [manualQty, setManualQty] = useState('');
   const [manualLoc, setManualLoc] = useState('');
   const [manualExp, setManualExp] = useState('');
+  const [manualPc, setManualPc] = useState('');
   const [parsedRows, setParsedRows] = useState<ParsedInboundRow[]>([]);
 
   // Search & Filters for Putaway / History
@@ -479,6 +482,7 @@ export default function InboundManager({
       let rowBarcode = '';
       let rowCondition: 'GOOD' | 'DAMAGE' = 'GOOD';
       let rowBoxCount = '';
+      let rowPc = '';
 
       if (parts[0] === 'TKS' && parts.length >= 6) {
         rowBarcode = parts[1] === '-' ? '' : parts[1] || '';
@@ -490,6 +494,7 @@ export default function InboundManager({
         rowBoxCount = parts[6] === '-' ? '' : parts[6] || '';
         rowLoc = rowCondition === 'DAMAGE' ? 'KARANTINA' : parts[7] || defaultLocation || 'RAK-A01';
         rowName = parts[8] || '';
+        rowPc = parts[9] || '';
         rowNotes = [rowCondition === 'DAMAGE' ? 'Kondisi: Damage' : 'Kondisi: Good', rowBoxCount ? `Box: ${rowBoxCount}` : '']
           .filter(Boolean)
           .join(' · ');
@@ -505,17 +510,20 @@ export default function InboundManager({
         rowLoc = parts[5] || '';
         rowExp = parts[6] || '';
         rowNotes = parts[7] || '';
+        rowPc = parts[8] || '';
       } else if (parts.length >= 5 && !/^\d+$/.test((parts[1] || '').trim())) {
         rowSku = parts[0] || '';
         rowName = parts[1] || '';
         rowQtyStr = parts[2] || '';
         rowLoc = parts[3] || '';
         rowExp = parts[4] || '';
+        rowPc = parts[5] || '';
       } else {
         rowSku = parts[0] || '';
         rowQtyStr = parts[1] || '';
         rowLoc = parts[2] || '';
         rowExp = parts[3] || '';
+        rowPc = parts[4] || '';
       }
 
       if (rowPo && !detectedPoInText) detectedPoInText = rowPo;
@@ -576,6 +584,7 @@ export default function InboundManager({
         qty: sanitizedQty,
         location: lineLoc,
         expiredDate: lineExpDate,
+        productionCode: normalizeProductionCode(rowPc) || undefined,
         poNumber: rowPo,
         supplierName: rowSupplier,
         notes: rowNotes,
@@ -732,11 +741,11 @@ export default function InboundManager({
   // =========================================================================
   const handleDownloadTemplateExcel = () => {
     const templateData = [
-      { Barcode: '8991234560001', 'SKU ID': 'SKU-001', Qty: 120, 'Kondisi Barang': 'Good', 'ED Barang': '15/08/2028', 'Jumlah Box': 5 },
-      { Barcode: '8991234560002', 'SKU ID': 'SKU-002', Qty: 24, 'Kondisi Barang': 'Damage', 'ED Barang': '31/12/2027', 'Jumlah Box': 1 },
+      { Barcode: '8991234560001', 'SKU ID': 'SKU-001', Qty: 120, 'Kondisi Barang': 'Good', 'ED Barang': '15/08/2028', 'Kode Produksi': 'P2608A', 'Jumlah Box': 5 },
+      { Barcode: '8991234560002', 'SKU ID': 'SKU-002', Qty: 24, 'Kondisi Barang': 'Damage', 'ED Barang': '31/12/2027', 'Kode Produksi': '', 'Jumlah Box': 1 },
     ];
     const worksheet = XLSX.utils.json_to_sheet(templateData);
-    worksheet['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 14 }];
+    worksheet['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'TEMPLATE_INBOUND');
     XLSX.writeFile(workbook, 'Template_Inbound_Upload_OD.xlsx');
@@ -745,8 +754,8 @@ export default function InboundManager({
   const handleDownloadTemplateCsv = () => {
     const csvContent =
       'data:text/csv;charset=utf-8,' +
-      'No PO,Supplier,SKU ID,Nama Barang,Qty Diterima,Lokasi Target,Expired Date,Catatan\n' +
-      'PO-2026/09/001,Supplier Contoh,SKU-001,Barang Contoh 1,240,RAK-A01,15/08/2028,Penerimaan Inbound\n';
+      'No PO,Supplier,SKU ID,Nama Barang,Qty Diterima,Lokasi Target,Expired Date,Catatan,Kode Produksi\n' +
+      'PO-2026/09/001,Supplier Contoh,SKU-001,Barang Contoh 1,240,RAK-A01,15/08/2028,Penerimaan Inbound,P2608A\n';
     const link = document.createElement('a');
     link.setAttribute('href', encodeURI(csvContent));
     link.setAttribute('download', 'Template_Import_Inbound_Massal.csv');
@@ -773,8 +782,10 @@ export default function InboundManager({
 
         rows.forEach(row => {
           const keys = Object.keys(row);
-          const findKeyVal = (candidates: string[]) => {
+          const isProductionCodeKey = (k: string) => /produksi|production|^lot|nolot|lotno|lotnumber/.test(k.toLowerCase().replace(/[^a-z0-9]/g, ''));
+          const findKeyVal = (candidates: string[], allowProductionCode = false) => {
             const matchedKey = keys.find(k => {
+              if (!allowProductionCode && isProductionCodeKey(k)) return false;
               const cleanKey = k.toLowerCase().replace(/[^a-z0-9]/g, '');
               return candidates.some(c => {
                 const cleanC = c.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -791,6 +802,7 @@ export default function InboundManager({
           const rawQty = findKeyVal(['qtyditerimapcs', 'qtyditerima', 'listquantity', 'qty', 'quantity', 'jumlah', 'pcs', 'kuantitas', 'totalqty', 'stokmasuk']);
           const rawCondition = findKeyVal(['kondisibarang', 'kondisi', 'condition', 'statusbarang']);
           const rawExpiredDate = findKeyVal(['edbarang', 'expireddate', 'expdate', 'ed', 'tanggalexp', 'tanggaled', 'expired', 'kadaluarsa']);
+          const rawProductionCode = normalizeProductionCode(findKeyVal(['kodeproduksi', 'productioncode', 'prodcode', 'lotnumber', 'lotno', 'nolot'], true));
           const rawBoxCount = findKeyVal(['jumlahbox', 'box', 'jmlbox', 'totalbox', 'karton', 'ctn']);
           const rawLocation = findKeyVal(['lokasitarget', 'targetlocation', 'lokasi', 'rak', 'bin', 'raktarget']);
           const po = findKeyVal(['noposuratjalan', 'dnnumber', 'purchaseid', 'nopo', 'ponumber', 'suratjalan', 'nosj', 'po']);
@@ -817,8 +829,8 @@ export default function InboundManager({
             const qtyStr = Number.isSafeInteger(cleanQty) && cleanQty > 0 ? String(cleanQty) : `INVALID:${rawQty}`;
             const isDamage = /damage|rusak|karantina|bad/i.test(rawCondition);
             const cleanName = rawName ? rawName.replace(/\t/g, ' ').trim() : '';
-            if (rawBarcode || rawCondition || rawBoxCount) {
-              lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || defaultLocation}\t${cleanName}`);
+            if (rawBarcode || rawCondition || rawBoxCount || rawProductionCode) {
+              lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || defaultLocation}\t${cleanName.replace(/\t/g, ' ')}${rawProductionCode ? `\t${rawProductionCode}` : ''}`);
             } else {
               const loc = rawLocation || defaultLocation || 'RAK-A01';
               lines.push(cleanName ? `${skuId}\t${cleanName}\t${qtyStr}\t${loc}\t${exp}` : `${skuId}\t${qtyStr}\t${loc}\t${exp}`);
@@ -866,12 +878,14 @@ export default function InboundManager({
     }
     const loc = manualLoc.trim() ? manualLoc.trim().toUpperCase() : defaultLocation || 'RAK-A01';
     const exp = manualExp.trim() ? normalizeDateToDmy(manualExp.trim()) : normalizeDateToDmy(defaultExpDate) || '31/12/2028';
-    const newLine = `${selectedSku}\t${qtyNum}\t${loc}\t${exp}`;
+    const pc = normalizeProductionCode(manualPc);
+    const newLine = `${selectedSku}\t${qtyNum}\t${loc}\t${exp}${pc ? `\t${pc}` : ''}`;
     setInputText(prev => (prev ? `${prev}\n${newLine}` : newLine));
     setSelectedSku('');
     setManualQty('');
     setManualLoc('');
     setManualExp('');
+    setManualPc('');
   };
 
   const handleRemoveParsedRow = (index: number) => {
@@ -889,11 +903,11 @@ export default function InboundManager({
     if (rawLines[targetRow.lineIndex] !== undefined) {
       const cleanLoc = newLoc.toUpperCase();
       if (targetRow.poNumber || targetRow.supplierName) {
-        rawLines[targetRow.lineIndex] = `${targetRow.poNumber || poNumber}\t${targetRow.supplierName || supplierName}\t${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}\t${targetRow.notes || ''}`;
+        rawLines[targetRow.lineIndex] = `${targetRow.poNumber || poNumber}\t${targetRow.supplierName || supplierName}\t${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}\t${targetRow.notes || ''}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
       } else if (targetRow.skuName && targetRow.skuName !== `${targetRow.skuId} Product`) {
-        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}`;
+        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
       } else {
-        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}`;
+        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
       }
       setInputText(rawLines.join('\n'));
     }
@@ -936,8 +950,8 @@ export default function InboundManager({
             return;
           }
           const normEd = normalizeDateToDmy(row.expiredDate);
-          const targetId = getCanonicalStockId(row.skuId, normEd, row.location, activeWhId);
-          const index = findStockIndex(stock, row.skuId, normEd, row.location, targetId, activeWhId);
+          const targetId = getCanonicalStockId(row.skuId, normEd, row.location, activeWhId, row.productionCode);
+          const index = findStockIndex(stock, row.skuId, normEd, row.location, targetId, activeWhId, row.productionCode);
           if (index !== -1) {
             const existingStatus = getStockStatus(stock[index]);
             if (row.condition !== 'DAMAGE' && ['Damage', 'Expired'].includes(existingStatus)) {
@@ -951,8 +965,8 @@ export default function InboundManager({
 
         validRows.forEach(row => {
           const normEd = normalizeDateToDmy(row.expiredDate);
-          const targetId = getCanonicalStockId(row.skuId, normEd, row.location, activeWhId);
-          const existingIndex = findStockIndex(updatedStock, row.skuId, normEd, row.location, targetId, activeWhId);
+          const targetId = getCanonicalStockId(row.skuId, normEd, row.location, activeWhId, row.productionCode);
+          const existingIndex = findStockIndex(updatedStock, row.skuId, normEd, row.location, targetId, activeWhId, row.productionCode);
           const packSpec = getProductPackSizes(row.skuId);
           const nextStatus = row.condition === 'DAMAGE' ? 'Damage' : getExpiredStatus(normEd);
 
@@ -979,6 +993,7 @@ export default function InboundManager({
               brand: row.brand,
               barcode: row.barcode,
               expiredDate: normEd,
+              productionCode: row.productionCode || undefined,
               location: row.location,
               qty: row.qty,
               totalQtySku: row.qty,
@@ -1003,6 +1018,7 @@ export default function InboundManager({
             description: `Inbound Upload PO: ${activePo} [${row.condition || 'GOOD'}]${row.boxCount ? ` · Box: ${row.boxCount}` : ''}`,
             user: operatorName,
             expiredDate: normEd,
+            productionCode: row.productionCode || undefined,
             warehouseId: selectedWarehouseId || 'WH-CENTRAL',
           });
         });
@@ -1018,6 +1034,7 @@ export default function InboundManager({
           barcode: row.barcode,
           uom: row.uom || 'PCS',
           expiredDate: normalizeDateToDmy(row.expiredDate),
+          productionCode: row.productionCode || undefined,
           expectedQty: row.qty,
           actualQty: row.qty,
           acceptedQty: row.condition === 'DAMAGE' ? 0 : row.qty,
@@ -1049,6 +1066,7 @@ export default function InboundManager({
           barcode: row.barcode,
           uom: row.uom || 'PCS',
           expiredDate: normalizeDateToDmy(row.expiredDate) || '',
+          productionCode: row.productionCode || undefined,
           expectedQty: row.qty,
           actualQty: qcStatus === 'OUTSTANDING' ? 0 : row.qty,
           acceptedQty: qcStatus === 'OUTSTANDING' ? 0 : row.qty,
@@ -1170,6 +1188,7 @@ export default function InboundManager({
         damageQty: 0,
         boxNumber: item.boxNumber || '',
         expIso: dmyToDateInput(item.expiredDate),
+        productionCode: item.productionCode || '',
         location: item.targetLocation || '',
         remarks: item.remarks || '',
       };
@@ -1301,6 +1320,7 @@ export default function InboundManager({
         barcode: row.barcode || undefined,
         uom: row.uom || 'PCS',
         expiredDate: row.expIso.trim() ? dateInputToDmy(row.expIso) : 'No Expired',
+        productionCode: normalizeProductionCode(row.productionCode) || undefined,
         expectedQty: m.listQty,
         actualQty: m.actualQty,
         acceptedQty: m.acceptedQty,
@@ -1436,6 +1456,7 @@ export default function InboundManager({
           barcode: row.barcode.trim() || base?.barcode || undefined,
           uom: (row.uom || 'PCS').trim().toUpperCase(),
           expiredDate: row.expIso.trim() ? dateInputToDmy(row.expIso) : 'No Expired',
+          productionCode: normalizeProductionCode(row.productionCode) || undefined,
           expectedQty: m.listQty,
           actualQty: m.actualQty,
           acceptedQty: m.acceptedQty,
@@ -1544,8 +1565,8 @@ export default function InboundManager({
         }
         const activeWhId = (availableWarehouses.find(w => w.id === selectedWarehouseId) || availableWarehouses[0])?.id || 'WH-CENTRAL';
         const normEd = normalizeDateToDmy(receipt.expiredDate);
-        const targetId = getCanonicalStockId(receipt.skuId, normEd, receipt.targetLocation, activeWhId);
-        const existingIndex = findStockIndex(stock, receipt.skuId, normEd, receipt.targetLocation, targetId, activeWhId);
+        const targetId = getCanonicalStockId(receipt.skuId, normEd, receipt.targetLocation, activeWhId, receipt.productionCode);
+        const existingIndex = findStockIndex(stock, receipt.skuId, normEd, receipt.targetLocation, targetId, activeWhId, receipt.productionCode);
         if (existingIndex !== -1) {
           const existingStatus = getStockStatus(stock[existingIndex]);
           if (['Damage', 'Expired'].includes(existingStatus)) {
@@ -1588,8 +1609,8 @@ export default function InboundManager({
         // 1. Accepted Good Qty -> normal targetLocation
         if (m.acceptedQty > 0) {
           mutatedStock = true;
-          const targetId = getCanonicalStockId(receipt.skuId, normEd, receipt.targetLocation, activeWhId);
-          const existingIndex = findStockIndex(updatedStock, receipt.skuId, normEd, receipt.targetLocation, targetId, activeWhId);
+          const targetId = getCanonicalStockId(receipt.skuId, normEd, receipt.targetLocation, activeWhId, receipt.productionCode);
+          const existingIndex = findStockIndex(updatedStock, receipt.skuId, normEd, receipt.targetLocation, targetId, activeWhId, receipt.productionCode);
           if (existingIndex !== -1) {
             const currentItem = updatedStock[existingIndex];
             const newQty = currentItem.qty + m.acceptedQty;
@@ -1612,6 +1633,7 @@ export default function InboundManager({
               brand: receipt.brand,
               barcode: receipt.barcode,
               expiredDate: normEd,
+              productionCode: receipt.productionCode || undefined,
               location: receipt.targetLocation,
               qty: m.acceptedQty,
               totalQtySku: m.acceptedQty,
@@ -1636,6 +1658,7 @@ export default function InboundManager({
             description: `Putaway Accepted GRN: ${docRef}${receipt.boxNumber ? ` · Box ${receipt.boxNumber}` : ''}`,
             user: actorName,
             expiredDate: normEd,
+            productionCode: receipt.productionCode || undefined,
             warehouseId: activeWh?.id || 'WH-CENTRAL',
           });
         }
@@ -1644,8 +1667,8 @@ export default function InboundManager({
         if (m.damageQty > 0) {
           mutatedStock = true;
           const quarantineLoc = (receipt.damageLocation || 'KARANTINA').trim().toUpperCase() || 'KARANTINA';
-          const dmgId = getCanonicalStockId(receipt.skuId, normEd, quarantineLoc, activeWhId);
-          const existingDmgIdx = findStockIndex(updatedStock, receipt.skuId, normEd, quarantineLoc, dmgId, activeWhId);
+          const dmgId = getCanonicalStockId(receipt.skuId, normEd, quarantineLoc, activeWhId, receipt.productionCode);
+          const existingDmgIdx = findStockIndex(updatedStock, receipt.skuId, normEd, quarantineLoc, dmgId, activeWhId, receipt.productionCode);
           if (existingDmgIdx !== -1) {
             const currentItem = updatedStock[existingDmgIdx];
             const newQty = currentItem.qty + m.damageQty;
@@ -1668,6 +1691,7 @@ export default function InboundManager({
               brand: receipt.brand,
               barcode: receipt.barcode,
               expiredDate: normEd,
+              productionCode: receipt.productionCode || undefined,
               location: quarantineLoc,
               qty: m.damageQty,
               totalQtySku: m.damageQty,
@@ -1692,6 +1716,7 @@ export default function InboundManager({
             description: `Putaway Damage GRN -> KARANTINA: ${docRef}${receipt.boxNumber ? ` · Box ${receipt.boxNumber}` : ''}`,
             user: actorName,
             expiredDate: normEd,
+            productionCode: receipt.productionCode || undefined,
             warehouseId: activeWh?.id || 'WH-CENTRAL',
           });
         }
@@ -2515,7 +2540,7 @@ export default function InboundManager({
                       <th className="p-2 min-w-[80px] text-right">Damage</th>
                       <th className="p-2 min-w-[76px] text-right">Accepted</th>
                       <th className="p-2 min-w-[64px] text-center">Box</th>
-                      <th className="p-2 min-w-[185px]">ED &amp; Rak</th>
+                      <th className="p-2 min-w-[185px]">ED, Kode Produksi &amp; Rak</th>
                       <th className="p-2 min-w-[190px]">Remarks</th>
                     </tr>
                   </thead>
@@ -2724,6 +2749,15 @@ export default function InboundManager({
                               value={row.expIso}
                               onChange={e => updateGrnRow(row.id, { expIso: e.target.value })}
                               className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] font-mono text-slate-200"
+                            />
+                            <input
+                              type="text"
+                              aria-label={`Kode Produksi baris ${idx + 1}`}
+                              value={row.productionCode || ''}
+                              maxLength={64}
+                              onChange={e => updateGrnRow(row.id, { productionCode: e.target.value.toUpperCase() })}
+                              placeholder="Kode Produksi (opsional)"
+                              className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] font-mono uppercase text-sky-200 placeholder-slate-500"
                             />
                             <div className="flex items-center gap-1">
                               <input
@@ -3120,6 +3154,7 @@ export default function InboundManager({
                                 <td className="p-2.5 text-center font-mono">{item.boxNumber || item.boxCount || '0'}</td>
                                 <td className="p-2.5 text-center font-mono text-[11px]">
                                   {isNoExpiryDate(item.expiredDate) || item.expiredDate === 'No Expired' ? 'Tanpa ED' : item.expiredDate}
+{item.productionCode && <div className="text-[10px] font-mono font-bold text-sky-300">PC {item.productionCode}</div>}
                                 </td>
                                 <td className="p-2.5 text-center">
                                   {m.acceptedQty > 0 ? (
@@ -3635,6 +3670,7 @@ export default function InboundManager({
                             </td>
                             <td className="p-3 text-center font-mono text-slate-300">
                               {isNoExpiryDate(item.expiredDate) || item.expiredDate === 'No Expired' ? 'Tanpa ED' : item.expiredDate}
+{item.productionCode && <div className="text-[10px] font-mono font-bold text-sky-300">PC {item.productionCode}</div>}
                             </td>
                             {isAdmin && (
                               <td className="p-3 text-right">
@@ -4193,7 +4229,7 @@ export default function InboundManager({
                     rows={5}
                     value={inputText}
                     onChange={e => setInputText(e.target.value)}
-                    placeholder={`SKU-001\t240\tRAK-A01\t15/08/2028`}
+                    placeholder={`SKU-001\t240\tRAK-A01\t15/08/2028\tKODE-PRODUKSI (opsional)`}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono"
                   />
                 )}
@@ -4236,6 +4272,17 @@ export default function InboundManager({
                           className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono uppercase"
                         />
                       </div>
+                      <div className="md:col-span-2">
+                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Kode Produksi (opsional)</label>
+                        <input
+                          type="text"
+                          maxLength={64}
+                          placeholder="Kosongkan bila tidak ada"
+                          value={manualPc}
+                          onChange={e => setManualPc(e.target.value.toUpperCase())}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono uppercase"
+                        />
+                      </div>
                     </div>
                     <div className="flex justify-end">
                       <button
@@ -4270,6 +4317,7 @@ export default function InboundManager({
                             <td className="p-2.5 font-mono font-bold text-emerald-400">{row.skuId}</td>
                             <td className="p-2.5">
                               <div>{row.skuName}</div>
+                              <div className="text-[10px] font-mono text-slate-500">ED {row.expiredDate}{row.productionCode ? ` · PC ${row.productionCode}` : ''}</div>
                               {!row.isValid && row.error && <div className="text-[10px] text-rose-400">{row.error}</div>}
                             </td>
                             <td className="p-2.5 text-center font-mono font-bold">{formatNumber(row.qty)}</td>

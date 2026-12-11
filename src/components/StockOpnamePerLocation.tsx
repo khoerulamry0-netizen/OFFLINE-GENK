@@ -37,6 +37,7 @@ export interface LocationOpnameRow {
   brand?: string;
   barcode?: string;
   expiredDate: string;
+  productionCode?: string;
   systemQty: number;
   qtyCtnSize: number;
   qtyInnerSize: number;
@@ -89,7 +90,7 @@ export default function StockOpnamePerLocation({
         else if (loc.includes('TRANSIT')) zone = 'Transit';
         else if (loc.includes('STAGING')) zone = 'Staging';
 
-        const id = JSON.stringify([(s.warehouseId || 'WH-CENTRAL').toUpperCase(), s.skuId, loc, s.expiredDate]);
+        const id = JSON.stringify([(s.warehouseId || 'WH-CENTRAL').toUpperCase(), s.skuId, loc, s.expiredDate, s.productionCode || '']);
         const prev = prevMap.get(id);
         if (prev && prev.isCounted) {
           const ctnInput = prev.ctnInput || 0;
@@ -109,6 +110,7 @@ export default function StockOpnamePerLocation({
             brand: s.brand || '',
             barcode: s.barcode || '',
             expiredDate: s.expiredDate || '-',
+            productionCode: s.productionCode || undefined,
             systemQty: s.qty,
             qtyCtnSize: ctnSize,
             qtyInnerSize: innerSize,
@@ -133,6 +135,7 @@ export default function StockOpnamePerLocation({
           brand: s.brand || '',
           barcode: s.barcode || '',
           expiredDate: s.expiredDate || '-',
+          productionCode: s.productionCode || undefined,
           systemQty: s.qty,
           qtyCtnSize: ctnSize,
           qtyInnerSize: innerSize,
@@ -486,6 +489,7 @@ export default function StockOpnamePerLocation({
         'Brand': r.brand || '-',
         'Barcode': r.barcode || '-',
         'Expired Date': r.expiredDate,
+        'Kode Produksi': r.productionCode || '',
         'Qty/CTN': r.qtyCtnSize,
         'Qty/Inner': r.qtyInnerSize,
         'Stok Sistem (Pcs)': r.systemQty,
@@ -608,6 +612,7 @@ export default function StockOpnamePerLocation({
           'SKU ID': r.skuId,
           'Nama Produk': r.skuName,
           'Expired Date': r.expiredDate,
+          'Kode Produksi': r.productionCode || '',
           'Stok Sistem (Pcs)': r.systemQty,
           'Stok Fisik (Pcs)': r.physicalQty,
           'Selisih (Pcs)': diff > 0 ? `+${diff}` : diff,
@@ -1024,6 +1029,7 @@ export default function StockOpnamePerLocation({
 
                       <td className="py-3 px-3 font-mono text-slate-400 text-[11px]">
                         {row.expiredDate}
+                        {row.productionCode && <div className="text-[10px] text-amber-300">PC {row.productionCode}</div>}
                       </td>
 
                       <td className="py-3 px-3 text-right font-mono font-bold text-white">

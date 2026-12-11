@@ -397,11 +397,12 @@ export default function BulkPickingView({
     
                                             // Find unused or next stock option for new split line
                                             const unusedOpt = skuStockOptions.find(opt => 
-                                              !(opt.location === item.location && opt.expiredDate === item.expiredDate)
+                                              !(opt.location === item.location && opt.expiredDate === item.expiredDate && (opt.productionCode || '') === (item.productionCode || ''))
                                             ) || skuStockOptions[0];
     
                                             const newLoc = unusedOpt ? unusedOpt.location : item.location;
                                             const newExp = unusedOpt ? unusedOpt.expiredDate : item.expiredDate;
+                                            const newPc = unusedOpt ? (unusedOpt.productionCode || undefined) : item.productionCode;
     
                                             // Calculate sum of other split lines for this SKU excluding parent item
                                             const otherLinesSum = pickingItems
@@ -416,6 +417,7 @@ export default function BulkPickingView({
                                               id: `temp_pick_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
                                               location: newLoc,
                                               expiredDate: newExp,
+                                              productionCode: newPc,
                                               qty: newSplitQty,
                                               picked: true
                                             };
@@ -458,24 +460,24 @@ export default function BulkPickingView({
                                           Lokasi Rak Gudang Ambil:
                                         </label>
                                         <select
-                                          value={`${item.location}||${item.expiredDate}`}
+                                          value={`${item.location}||${item.expiredDate}||${item.productionCode || ''}`}
                                           onChange={(e) => {
-                                            const [loc, exp] = e.target.value.split('||');
+                                            const [loc, exp, pc] = e.target.value.split('||');
                                             setPickingItems(prev => prev.map(p => {
                                               if (p.id !== item.id) return p;
-                                              return { ...p, location: loc, expiredDate: exp };
+                                              return { ...p, location: loc, expiredDate: exp, productionCode: pc || undefined };
                                             }));
                                           }}
                                           className="w-full h-[40px] bg-[#11141B] border border-slate-800 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-amber-500 outline-none cursor-pointer font-bold"
                                         >
-                                          {!skuStockOptions.some(opt => opt.location === item.location && opt.expiredDate === item.expiredDate) && (
-                                            <option value={`${item.location}||${item.expiredDate}`}>
-                                              Rak {item.location} (Exp: {item.expiredDate})
+                                          {!skuStockOptions.some(opt => opt.location === item.location && opt.expiredDate === item.expiredDate && (opt.productionCode || '') === (item.productionCode || '')) && (
+                                            <option value={`${item.location}||${item.expiredDate}||${item.productionCode || ''}`}>
+                                              Rak {item.location} (Exp: {item.expiredDate}{item.productionCode ? ` · PC ${item.productionCode}` : ''})
                                             </option>
                                           )}
                                           {skuStockOptions.map((opt, oidx) => (
-                                            <option key={oidx} value={`${opt.location}||${opt.expiredDate}`}>
-                                              Rak {opt.location} (Exp: {opt.expiredDate}) - Stok: {opt.qty} pcs
+                                            <option key={oidx} value={`${opt.location}||${opt.expiredDate}||${opt.productionCode || ''}`}>
+                                              Rak {opt.location} (Exp: {opt.expiredDate}{opt.productionCode ? ` · PC ${opt.productionCode}` : ''}) - Stok: {opt.qty} pcs
                                             </option>
                                           ))}
                                         </select>

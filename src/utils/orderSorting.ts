@@ -117,7 +117,7 @@ export function prepareSortingUpdates(history:OutboundItem[],tasks:SortingTask[]
   if(!current.length||current.some(o=>o.status!=='Pending'||o.shipped||!o.picked||o.stockDeducted!==true))throw Error('Order berubah, belum selesai dipick, atau sudah diproses. Periksa data terbaru.');
   if(current.length!==task.items.length||new Set(task.items.map(o=>o.id)).size!==current.length)throw Error('Baris alokasi order berubah. Periksa ulang isi keranjang.');
   for(const old of task.items){const fresh=current.find(o=>o.id===old.id);
-   const key=(o:OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId);
+   const key=(o:OutboundItem)=>getCanonicalStockId(o.skuId,o.expiredDate,o.location,o.warehouseId,o.productionCode);
    if(!fresh||old.referenceNumber!==task.referenceNumber||key(fresh)!==key(old)||fresh.qty!==old.qty)throw Error('SKU, lokasi, atau jumlah order berubah. Periksa ulang isi keranjang.');
    if(!Number.isSafeInteger(fresh.qty)||fresh.qty<=0||task.counts[old.id]!==fresh.qty)throw Error('Selesaikan pemindaian seluruh barang sebelum menyimpan sortir.');
    const freshBasket=(fresh.basketNumber||'').trim().toUpperCase();

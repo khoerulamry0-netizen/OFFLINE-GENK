@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Warehouse, InterWarehouseTransfer, StockItem, DccLog, WarehouseType, InterWarehouseTransferItem, PickingRoutePattern, WarehousePickingRouteConfig } from '../types';
-import { formatNumber, calculatePackQuantities, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getExpiredStatus, isStockPickable } from '../utils/calculations';
+import { formatNumber, calculatePackQuantities, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, getExpiredStatus, isStockPickable, normalizeProductionCode } from '../utils/calculations';
 import { ROUTE_PRESETS, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG, DEFAULT_CENTRAL_WAREHOUSE, ensureCentralWarehouse } from '../utils/warehouseRouting';
 import { 
   Building2, 
@@ -59,6 +59,7 @@ interface SubWarehouseManagerProps {
     skuId: string;
     qty: number;
     expiredDate: string;
+    productionCode?: string;
     fromLocation: string;
     toLocation: string;
     warehouseId?: string;
@@ -234,7 +235,7 @@ export default function SubWarehouseManager({
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return sourceStockItems;
     return sourceStockItems.filter(item => {
-      const hay = [item.skuId, item.skuName, item.location, item.expiredDate].map(v => String(v ?? '').toLowerCase()).join(' ');
+      const hay = [item.skuId, item.skuName, item.location, item.expiredDate, item.productionCode].map(v => String(v ?? '').toLowerCase()).join(' ');
       return terms.every(t => hay.includes(t));
     });
   };
@@ -452,7 +453,7 @@ export default function SubWarehouseManager({
     }
 
     // Check if already in transfer items
-    const existingIdx = transferItems.findIndex(i => i.skuId === stockItem.skuId && i.expiredDate === stockItem.expiredDate && i.sourceLocation === stockItem.location);
+    const existingIdx = transferItems.findIndex(i => i.skuId === stockItem.skuId && i.expiredDate === stockItem.expiredDate && (i.productionCode || '') === (stockItem.productionCode || '') && i.sourceLocation === stockItem.location);
     const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(stockItem.skuId);
     const splits = calculatePackQuantities(inputTransferQty, qtyCtnSize, qtyInnerSize);
 
@@ -480,6 +481,7 @@ export default function SubWarehouseManager({
           skuId: stockItem.skuId,
           skuName: stockItem.skuName,
           expiredDate: stockItem.expiredDate,
+          productionCode: stockItem.productionCode,
           sourceLocation: stockItem.location,
           targetLocation: 'RACK-INBOUND',
           sourceStockId: stockItem.id,
@@ -527,8 +529,8 @@ export default function SubWarehouseManager({
     // Validate the aggregate demand for each exact source lot.
     const demands = new Map<string, number>();
     for (const tItem of transferItems) {
-      const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh);
-      let sIdx = findStockIndex(stock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh);
+      const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh, tItem.productionCode);
+      let sIdx = findStockIndex(stock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh, tItem.productionCode);
 
 
       if (!Number.isSafeInteger(tItem.qty) || tItem.qty <= 0) {
@@ -600,8 +602,8 @@ export default function SubWarehouseManager({
 
       // Priority 2: Match by canonical ID or normalized field match
       if (sIdx === -1) {
-        const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh);
-        sIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh);
+        const sourceId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, tItem.sourceLocation, transferSourceWh, tItem.productionCode);
+        sIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, tItem.sourceLocation, sourceId, transferSourceWh, tItem.productionCode);
       }
 
       // Priority 3: Match by SKU and exact location in source warehouse
@@ -650,8 +652,8 @@ export default function SubWarehouseManager({
 
       // 2. Add / Upsert to Target Warehouse
       const targetLoc = tItem.targetLocation || 'RACK-INBOUND';
-      const targetId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, targetLoc, transferTargetWh);
-      const tIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, targetLoc, targetId, transferTargetWh);
+      const targetId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, targetLoc, transferTargetWh, tItem.productionCode);
+      const tIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, targetLoc, targetId, transferTargetWh, tItem.productionCode);
 
       const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId);
 
@@ -675,6 +677,7 @@ export default function SubWarehouseManager({
           skuId: tItem.skuId,
           skuName: tItem.skuName,
           expiredDate: tItem.expiredDate,
+          productionCode: normalizeProductionCode(tItem.productionCode) || undefined,
           location: targetLoc,
           warehouseId: transferTargetWh,
           warehouseName: targetWh.name,
@@ -702,6 +705,7 @@ export default function SubWarehouseManager({
         description: `Mutasi Antar Gudang: ${sjNumber} via ${transferCourier} (${transferVehiclePlate})`,
         user: currentUser?.fullName || 'admin',
         expiredDate: tItem.expiredDate,
+        ...(tItem.productionCode ? { productionCode: tItem.productionCode } : {}),
         warehouseId: transferSourceWh,
         warehouseName: sourceWh.name,
         targetWarehouseId: transferTargetWh,
@@ -738,6 +742,7 @@ export default function SubWarehouseManager({
     skuId: string;
     qty: number;
     expiredDate: string;
+    productionCode?: string;
     fromLocation: string;
     toLocation: string;
     warehouseId?: string;
@@ -752,7 +757,7 @@ export default function SubWarehouseManager({
       const formattedExpDate = normalizeDateToDmy(item.expiredDate);
 
       // Find source item with fallbacks
-      let sourceIdx = findStockIndex(updatedStock, item.skuId, formattedExpDate, item.fromLocation, undefined, item.warehouseId);
+      let sourceIdx = findStockIndex(updatedStock, item.skuId, formattedExpDate, item.fromLocation, undefined, item.warehouseId, item.productionCode);
       if (sourceIdx === -1) {
         sourceIdx = updatedStock.findIndex(s =>
           s.skuId.trim().toLowerCase() === item.skuId.trim().toLowerCase() &&
@@ -788,12 +793,13 @@ export default function SubWarehouseManager({
       };
 
       // Add or merge into target location
-      let targetIdx = findStockIndex(updatedStock, item.skuId, actualExpDate, item.toLocation, undefined, srcItem.warehouseId);
+      let targetIdx = findStockIndex(updatedStock, item.skuId, actualExpDate, item.toLocation, undefined, srcItem.warehouseId, srcItem.productionCode);
       if (targetIdx === -1) {
         targetIdx = updatedStock.findIndex(s =>
           s.skuId.trim().toLowerCase() === item.skuId.trim().toLowerCase() &&
           s.location.trim().toLowerCase() === item.toLocation.trim().toLowerCase() &&
           (s.expiredDate || '').trim().toLowerCase() === actualExpDate.trim().toLowerCase() &&
+          normalizeProductionCode(s.productionCode) === normalizeProductionCode(srcItem.productionCode) &&
           (s.warehouseId || 'WH-CENTRAL').toUpperCase() === (srcItem.warehouseId || 'WH-CENTRAL').toUpperCase()
         );
       }
@@ -811,7 +817,7 @@ export default function SubWarehouseManager({
           qtyLoose: tarSplits.qtyLoose
         };
       } else {
-        const targetId = getCanonicalStockId(item.skuId, actualExpDate, item.toLocation, srcItem.warehouseId);
+        const targetId = getCanonicalStockId(item.skuId, actualExpDate, item.toLocation, srcItem.warehouseId, srcItem.productionCode);
         const newStatus = getExpiredStatus(actualExpDate);
         const splits = calculatePackQuantities(item.qty, srcItem.qtyCtnSize || qtyCtnSize, srcItem.qtyInnerSize || qtyInnerSize);
 
@@ -820,6 +826,7 @@ export default function SubWarehouseManager({
           skuId: item.skuId,
           skuName: srcItem.skuName,
           expiredDate: actualExpDate,
+          productionCode: normalizeProductionCode(srcItem.productionCode) || undefined,
           location: item.toLocation,
           qty: item.qty,
           qtyCtnSize: srcItem.qtyCtnSize || qtyCtnSize,
@@ -846,6 +853,7 @@ export default function SubWarehouseManager({
         description: `Transfer Antar Lokasi: ${item.fromLocation} -> ${item.toLocation}`,
         user: item.operator || currentUser?.fullName || 'Operator',
         expiredDate: actualExpDate,
+        ...(srcItem.productionCode ? { productionCode: srcItem.productionCode } : {}),
         warehouseId: srcItem.warehouseId,
         warehouseName: srcItem.warehouseName
       });
@@ -1082,6 +1090,7 @@ export default function SubWarehouseManager({
         skuId: pickedStock?.skuId || item.rawSku,
         skuName: pickedStock?.skuName || `${item.rawSku} Product`,
         expiredDate: item.rawExpDate || pickedStock?.expiredDate || '-',
+        productionCode: pickedStock?.productionCode,
         sourceLocation: item.rawLocation || pickedStock?.location || 'RACK-STORAGE',
         targetLocation: item.rawTargetLocation || 'RACK-INBOUND',
         sourceStockId: pickedStock?.id,
@@ -1673,7 +1682,7 @@ export default function SubWarehouseManager({
                       </option>
                       {filterTransferStock(transferSkuSearch).map(item => (
                         <option key={item.id} value={item.id}>
-                          {item.skuId} | {item.skuName.slice(0, 32)}... | Lok: {item.location} | ED: {item.expiredDate} | Sisa: {item.qty} pcs
+                          {item.skuId} | {item.skuName.slice(0, 32)}... | Lok: {item.location} | ED: {item.expiredDate}{item.productionCode ? ` | PC: ${item.productionCode}` : ''} | Sisa: {item.qty} pcs
                         </option>
                       ))}
                     </select>
@@ -1740,16 +1749,13 @@ export default function SubWarehouseManager({
                           );
                         }
 
-                        const exactMatch = availableLocationsForSku.find(
-                          s => s.location === item.sourceLocation && s.expiredDate === item.expiredDate
-                        );
-                        const locationOnlyMatch = availableLocationsForSku.find(
-                          s => s.location === item.sourceLocation
-                        );
-                        const activeMatch = exactMatch || locationOnlyMatch;
-                        const selectValue = activeMatch
-                          ? `${activeMatch.location}|||${activeMatch.expiredDate}`
-                          : `${item.sourceLocation}|||${item.expiredDate}`;
+                        const exactMatch = availableLocationsForSku.find(s => s.id === item.sourceStockId)
+                          || availableLocationsForSku.find(
+                            s => s.location === item.sourceLocation && s.expiredDate === item.expiredDate
+                              && (s.productionCode || '') === (item.productionCode || '')
+                          );
+                        const activeMatch = exactMatch;
+                        const selectValue = activeMatch ? activeMatch.id : '';
 
                         return (
                           <tr key={idx} className="hover:bg-slate-800/30 transition-colors">
@@ -1757,37 +1763,35 @@ export default function SubWarehouseManager({
                               <span className="font-mono font-bold text-indigo-400">{item.skuId}</span>
                               <p className="text-white font-semibold line-clamp-1">{item.skuName}</p>
                             </td>
-                            <td className="p-3 font-mono text-slate-300">{item.expiredDate}</td>
+                            <td className="p-3 font-mono text-slate-300">{item.expiredDate}{item.productionCode && <div className="text-[10px] font-bold text-sky-300">PC {item.productionCode}</div>}</td>
                             <td className="p-3">
                               <select
                                 value={selectValue}
                                 onChange={(e) => {
-                                  const [selectedLoc, selectedEd] = e.target.value.split('|||');
-                                  const matchedStock =
-                                    availableLocationsForSku.find(
-                                      s => s.location === selectedLoc && s.expiredDate === selectedEd
-                                    ) || availableLocationsForSku.find(s => s.location === selectedLoc);
+                                  // Pick one exact lot (location + ED + production code) by its stock id.
+                                  const matchedStock = availableLocationsForSku.find(s => s.id === e.target.value);
+                                  if (!matchedStock) return;
 
                                   const newItems = [...transferItems];
                                   newItems[idx] = {
                                     ...newItems[idx],
-                                    sourceLocation: selectedLoc,
-                                    expiredDate: matchedStock
-                                      ? matchedStock.expiredDate
-                                      : selectedEd || newItems[idx].expiredDate
+                                    sourceLocation: matchedStock.location,
+                                    expiredDate: matchedStock.expiredDate,
+                                    productionCode: matchedStock.productionCode,
+                                    sourceStockId: matchedStock.id
                                   };
                                   setTransferItems(newItems);
                                 }}
                                 className="px-2.5 py-1.5 rounded-lg bg-slate-950 text-white font-mono text-[11px] font-bold border border-indigo-500/40 hover:border-indigo-400 focus:border-indigo-400 outline-none cursor-pointer w-full max-w-[240px]"
                               >
                                 {!activeMatch && (
-                                  <option value={`${item.sourceLocation}|||${item.expiredDate}`}>
+                                  <option value="">
                                     {item.sourceLocation || 'Pilih Lokasi'} (Stok: 0 pcs)
                                   </option>
                                 )}
                                 {availableLocationsForSku.map((s, sIdx) => (
-                                  <option key={`${s.id}-${sIdx}`} value={`${s.location}|||${s.expiredDate}`}>
-                                    {s.location} — Stok: {formatNumber(s.qty)} pcs (ED: {s.expiredDate})
+                                  <option key={`${s.id}-${sIdx}`} value={s.id}>
+                                    {s.location} — Stok: {formatNumber(s.qty)} pcs (ED: {s.expiredDate}{s.productionCode ? ` · PC ${s.productionCode}` : ''})
                                   </option>
                                 ))}
                               </select>
@@ -2424,7 +2428,7 @@ export default function SubWarehouseManager({
                         <td className="p-2.5 text-center font-bold text-slate-500">{idx + 1}</td>
                         <td className="p-2.5 font-mono font-bold text-slate-900">{it.skuId}</td>
                         <td className="p-2.5 font-semibold">{it.skuName}</td>
-                        <td className="p-2.5 font-mono text-slate-600">{it.expiredDate}</td>
+                        <td className="p-2.5 font-mono text-slate-600">{it.expiredDate}{it.productionCode && <div className="text-[10px] font-bold">PC {it.productionCode}</div>}</td>
                         <td className="p-2.5 text-center font-mono text-[10px] text-slate-600">
                           {it.qtyCtn || 0} CTN + {it.qtyInner || 0} In + {it.qtyLoose || 0} Ls
                         </td>
@@ -2675,6 +2679,7 @@ export default function SubWarehouseManager({
                     'SKU ID': item.skuId,
                     'Nama Barang': item.skuName,
                     'Expired Date': item.expiredDate,
+                    'Kode Produksi': item.productionCode || '',
                     'Lokasi Rak': item.location,
                     'Qty Fisik (Pcs)': item.qty,
                     'Qty CTN': item.qtyCtn,
@@ -2768,7 +2773,7 @@ export default function SubWarehouseManager({
                                       <span className="font-bold text-white truncate max-w-xs">{item.skuName}</span>
                                     </div>
                                   </td>
-                                  <td className="py-2.5 px-3 text-center font-mono text-slate-300">{item.expiredDate}</td>
+                                  <td className="py-2.5 px-3 text-center font-mono text-slate-300">{item.expiredDate}{item.productionCode && <div className="text-[10px] font-bold text-sky-300">PC {item.productionCode}</div>}</td>
                                   <td className="py-2.5 px-3 text-center">
                                     <span className="font-mono font-bold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded text-[10px]">
                                       {item.location}

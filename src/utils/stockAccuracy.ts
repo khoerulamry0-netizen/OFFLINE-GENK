@@ -140,7 +140,7 @@ export function computeStockAccuracy(audits: PhysicalAuditItem[], options: Stock
     if (wh && auditWh !== wh) continue;
     const auditMode = a.stockCount?.mode || 'OPNAME';
     if (mode !== 'ALL' && auditMode !== mode) continue;
-    const key = [a.stockCount?.sessionId || a.id, up(a.skuId), up(a.location), String(a.expiredDate ?? '').trim(), auditWh].join('|');
+    const key = [a.stockCount?.sessionId || a.id, up(a.skuId), up(a.location), String(a.expiredDate ?? '').trim(), up(a.productionCode || ''), auditWh].join('|');
     const prev = latest.get(key);
     if (!prev || Date.parse(prev.timestamp) <= ts) latest.set(key, a);
   }

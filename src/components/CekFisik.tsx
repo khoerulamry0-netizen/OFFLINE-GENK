@@ -107,6 +107,7 @@ export interface CycleCountLocationEntry {
   id: string;
   location: string;
   expiredDate: string;
+  productionCode?: string;
   systemQty: number;
   ctnInput: number;
   innerInput: number;
@@ -140,13 +141,15 @@ interface CekFisikProps {
     newQty: number,
     operatorName: string,
     notes: string,
-    id?: string
+    id?: string,
+    productionCode?: string
   ) => boolean;
   onAdjustStockCountBatch?: (
     adjustments: {
       skuId: string;
       location: string;
       expiredDate: string;
+      productionCode?: string;
       newQty: number;
       operatorName: string;
       notes: string;
@@ -428,6 +431,7 @@ export default function CekFisik({
           warehouseId: s.warehouseId || 'WH-CENTRAL',
           location: s.location || 'GUDANG-UTAMA',
           expiredDate: s.expiredDate || '-',
+          productionCode: s.productionCode || undefined,
           systemQty: s.qty,
           ctnInput: packSplit.qtyCtn,
           innerInput: packSplit.qtyInner,
@@ -644,7 +648,7 @@ export default function CekFisik({
 
     const operatorName = currentUser?.fullName || 'WMS Auditor';
     const newAuditRecords: PhysicalAuditItem[] = [];
-    const adjustments: { skuId: string; location: string; expiredDate: string; newQty: number; operatorName: string; notes: string; id?: string; warehouseId?: string; expectedQty?: number }[] = [];
+    const adjustments: { skuId: string; location: string; expiredDate: string; productionCode?: string; newQty: number; operatorName: string; notes: string; id?: string; warehouseId?: string; expectedQty?: number }[] = [];
 
     // Prioritaskan lokasi yang memiliki systemQty > 0 atau physicalQty > 0
     const activeLocations = skuItem.locations.filter(l => l.systemQty > 0 || l.physicalQty > 0);
@@ -660,7 +664,7 @@ export default function CekFisik({
         skuId: skuItem.skuId,
         skuName: skuItem.skuName,
         location: loc.location,
-        expiredDate: loc.expiredDate || '-',
+        expiredDate: loc.expiredDate || '-', productionCode: loc.productionCode,
         systemQty: loc.systemQty,
         physicalQty: loc.physicalQty,
         difference: locDiff,
@@ -674,7 +678,7 @@ export default function CekFisik({
           skuId: skuItem.skuId,
           id: loc.id, warehouseId: loc.warehouseId, expectedQty:loc.systemQty,
           location: loc.location,
-          expiredDate: loc.expiredDate || '-',
+          expiredDate: loc.expiredDate || '-', productionCode: loc.productionCode,
           newQty: loc.physicalQty,
           operatorName,
           notes: `Penyesuaian DCC SKU ${skuItem.skuId} Lokasi ${loc.location}`
@@ -716,14 +720,16 @@ export default function CekFisik({
           (s.location || '').trim().toUpperCase() === cleanLoc &&
           (s.warehouseId || 'WH-CENTRAL').toUpperCase() === wh.toUpperCase()
         );
+        const normPc = existingInStock ? existingInStock.productionCode : item.locations[0]?.productionCode;
         const normEd = existingInStock?.expiredDate || item.locations[0]?.expiredDate || stock.find(s => s.skuId.toLowerCase() === skuId.toLowerCase())?.expiredDate || 'No Expired';
         const sysQty = existingInStock?.qty || 0;
         const packSplit = calculatePackQuantities(sysQty, item.qtyCtnSize, item.qtyInnerSize);
         const newLoc: CycleCountLocationEntry = {
-          id: existingInStock?.id || getCanonicalStockId(item.skuId, normEd, cleanLoc, wh),
+          id: existingInStock?.id || getCanonicalStockId(item.skuId, normEd, cleanLoc, wh, normPc),
           warehouseId: wh,
           location: cleanLoc,
           expiredDate: normEd,
+          productionCode: normPc || undefined,
           systemQty: sysQty,
           ctnInput: packSplit.qtyCtn,
           innerInput: packSplit.qtyInner,
@@ -841,7 +847,7 @@ export default function CekFisik({
 
     const operatorName = currentUser?.fullName || 'WMS Auditor';
     const newAuditRecords: PhysicalAuditItem[] = [];
-    const adjustments: { skuId: string; location: string; expiredDate: string; newQty: number; operatorName: string; notes: string; id?: string; warehouseId?: string; expectedQty?: number }[] = [];
+    const adjustments: { skuId: string; location: string; expiredDate: string; productionCode?: string; newQty: number; operatorName: string; notes: string; id?: string; warehouseId?: string; expectedQty?: number }[] = [];
 
     cycleCountBatch.forEach((skuItem, skuIdx) => {
       skuItem.locations.forEach((loc, locIdx) => {
@@ -854,7 +860,7 @@ export default function CekFisik({
           skuId: skuItem.skuId,
           skuName: skuItem.skuName,
           location: loc.location,
-          expiredDate: loc.expiredDate || '-',
+          expiredDate: loc.expiredDate || '-', productionCode: loc.productionCode,
           systemQty: loc.systemQty,
           physicalQty: loc.physicalQty,
           difference: locDiff,
@@ -868,7 +874,7 @@ export default function CekFisik({
             skuId: skuItem.skuId,
             id: loc.id, warehouseId:loc.warehouseId, expectedQty:loc.systemQty,
             location: loc.location,
-            expiredDate: loc.expiredDate || '-',
+            expiredDate: loc.expiredDate || '-', productionCode: loc.productionCode,
             newQty: loc.physicalQty,
             operatorName,
             notes: `Penyesuaian Daily Cycle Count Lokasi ${loc.location}`
@@ -973,6 +979,7 @@ export default function CekFisik({
           'Nama Barang / Master SKU': skuItem.skuName,
           'Lokasi Rak': loc.location,
           'ED Date': loc.expiredDate,
+          'Kode Produksi': loc.productionCode || '',
           'Ctn Size': skuItem.qtyCtnSize,
           'Inner Size': skuItem.qtyInnerSize,
           'Qty Sistem (Pcs)': loc.systemQty,
@@ -1151,7 +1158,7 @@ export default function CekFisik({
       skuId: item.skuId,
       skuName: item.skuName,
       location: item.location,
-      expiredDate: item.expiredDate,
+      expiredDate: item.expiredDate, productionCode: item.productionCode,
       systemQty: targetSystemQty,
       physicalQty: targetSystemQty,
       difference: 0,
@@ -1192,7 +1199,7 @@ export default function CekFisik({
         skuId: selectedItem.skuId,
         skuName: selectedItem.skuName,
         location: selectedItem.location,
-        expiredDate: selectedItem.expiredDate,
+        expiredDate: selectedItem.expiredDate, productionCode: selectedItem.productionCode,
         systemQty: targetSystemQty,
         physicalQty: actualQty,
         difference: diff,
@@ -1212,7 +1219,9 @@ export default function CekFisik({
           selectedItem.expiredDate,
           actualQty,
           operatorName,
-          notes || `Stok Opname ${matchBasis === 'TOTAL_SKU' ? 'Basis Total SKU' : 'Basis Lokasi'}`
+          notes || `Stok Opname ${matchBasis === 'TOTAL_SKU' ? 'Basis Total SKU' : 'Basis Lokasi'}`,
+          selectedItem.id,
+          selectedItem.productionCode
         );
       }
 
@@ -1434,6 +1443,7 @@ export default function CekFisik({
       'Nama Barang': a.skuName,
       'Lokasi Rak': a.location,
       'Expired Date': a.expiredDate,
+      'Kode Produksi': a.productionCode || '',
       'Stok Sistem (Pcs)': a.systemQty,
       'Stok Fisik Opname (Pcs)': a.physicalQty,
       'Selisih (Pcs)': a.difference,
@@ -1468,6 +1478,7 @@ export default function CekFisik({
       'Nama Barang': a.skuName,
       'Lokasi Rak': a.location,
       'Expired Date': a.expiredDate,
+      'Kode Produksi': a.productionCode || '',
       'Stok Sistem (Pcs)': a.systemQty,
       'Stok Fisik Opname (Pcs)': a.physicalQty,
       'Selisih Variansi (Pcs)': a.difference,
@@ -1586,6 +1597,7 @@ export default function CekFisik({
         'Nama Barang': item.skuName,
         'Lokasi Rak': item.location,
         'Expired Date': item.expiredDate,
+        'Kode Produksi': item.productionCode || '',
         'Aturan Rule WMS': ruleText,
         'Stok Lokasi Rak (Pcs)': item.qty,
         'Total Stok SKU (Pcs)': skuTotal,
@@ -1682,6 +1694,7 @@ export default function CekFisik({
           operatorName: string;
           notes: string;
           id?: string;
+          productionCode?: string;
         }[] = [];
 
         rawJson.forEach(row => {
@@ -1721,7 +1734,7 @@ export default function CekFisik({
           adjustments.push({
             skuId: matchedStock.skuId,
             location: matchedStock.location,
-            expiredDate: matchedStock.expiredDate,
+            expiredDate: matchedStock.expiredDate, productionCode: matchedStock.productionCode,
             newQty: physicalQty,
             operatorName,
             notes: notesText,
@@ -1734,7 +1747,7 @@ export default function CekFisik({
             skuId: matchedStock.skuId,
             skuName: matchedStock.skuName,
             location: matchedStock.location,
-            expiredDate: matchedStock.expiredDate,
+            expiredDate: matchedStock.expiredDate, productionCode: matchedStock.productionCode,
             systemQty,
             physicalQty,
             difference: diff,
@@ -1805,6 +1818,7 @@ export default function CekFisik({
           operatorName: string;
           notes: string;
           id?: string;
+          productionCode?: string;
         }[] = [];
 
         zoneUrbanItems.forEach((item, idx) => {
@@ -1815,7 +1829,7 @@ export default function CekFisik({
           adjustments.push({
             skuId: item.skuId,
             location: item.location,
-            expiredDate: item.expiredDate,
+            expiredDate: item.expiredDate, productionCode: item.productionCode,
             newQty: targetQty,
             operatorName,
             notes: 'Auto-Count Rule: Zone 1 & Urban Verified',
@@ -1828,7 +1842,7 @@ export default function CekFisik({
             skuId: item.skuId,
             skuName: item.skuName,
             location: item.location,
-            expiredDate: item.expiredDate,
+            expiredDate: item.expiredDate, productionCode: item.productionCode,
             systemQty: targetQty,
             physicalQty: targetQty,
             difference: 0,
@@ -3227,7 +3241,7 @@ export default function CekFisik({
                     <div className="flex items-center gap-1.5 text-xs text-slate-400 border-l border-slate-800 pl-4">
                       <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                       <span className="text-slate-400">ED:</span>
-                      <span className="font-mono text-slate-300 font-bold">{selectedItem.expiredDate}</span>
+                      <span className="font-mono text-slate-300 font-bold">{selectedItem.expiredDate}{selectedItem.productionCode ? ` · PC ${selectedItem.productionCode}` : ''}</span>
                     </div>
                   </div>
 
@@ -4397,6 +4411,7 @@ export default function CekFisik({
                                             {loc.location}
                                           </span>
                                           <span className="text-[10px] text-slate-400 font-mono">ED: {loc.expiredDate}</span>
+                                          {loc.productionCode && <span className="text-[10px] text-amber-300 font-mono">PC: {loc.productionCode}</span>}
                                         </div>
                                       </td>
 

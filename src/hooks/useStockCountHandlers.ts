@@ -4,7 +4,7 @@ import type { CatalogItem, StockItem, DccLog, PhysicalAuditItem, UserAccount } f
 import type { StockForcePushSnapshot } from '../utils/stockForcePushSafety';
 import { doc, writeBatch } from '../supabase';
 import { supabase } from '../supabase';
-import { calculatePackQuantities, getExpiredStatus, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex } from '../utils/calculations';
+import { calculatePackQuantities, getExpiredStatus, getProductPackSizes, normalizeDateToDmy, getCanonicalStockId, findStockIndex, normalizeProductionCode } from '../utils/calculations';
 import { db } from '../supabase';
 
 /** Extracted from App.tsx: same handlers, with the state they use passed in. */
@@ -37,14 +37,15 @@ export function useStockCountHandlers({
     newQty: number,
     operatorName: string,
     notes: string,
-    id?: string
+    id?: string,
+    productionCode?: string
   ): boolean => {
     const updatedStock = [...stock];
-    const idx = findStockIndex(updatedStock, skuId, expiredDate, location, id);
+    const idx = findStockIndex(updatedStock, skuId, expiredDate, location, id, undefined, productionCode);
 
     if (idx > -1) {
       const oldQty = updatedStock[idx].qty;
-      const canonicalId = getCanonicalStockId(skuId, expiredDate, location);
+      const canonicalId = getCanonicalStockId(skuId, expiredDate, location, updatedStock[idx].warehouseId, updatedStock[idx].productionCode);
       const splits = calculatePackQuantities(newQty, updatedStock[idx].qtyCtnSize, updatedStock[idx].qtyInnerSize);
 
       updatedStock[idx] = {
@@ -67,6 +68,8 @@ export function useStockCountHandlers({
         skuName: updatedStock[idx].skuName,
         locationFrom: location,
         locationTo: 'DCC Audit Adjust',
+        expiredDate: updatedStock[idx].expiredDate,
+        ...(updatedStock[idx].productionCode ? { productionCode: updatedStock[idx].productionCode } : {}),
         qty: Math.abs(diff),
         description: `Cek Fisik DCC oleh ${operatorName}: ${diff >= 0 ? 'Surplus/Kelebihan (PLUS)' : 'Kekurangan (MINUS)'} ${Math.abs(diff)} pcs. Keterangan: ${notes}`,
         user: operatorName
@@ -82,7 +85,7 @@ export function useStockCountHandlers({
   // DCC Audit Stock Count adjustment function in batch to prevent race conditions during bulk edits (Zone 1 / Excel)
   const countSaveLock = useRef(false);
 
-  const handleAdjustStockCountBatch = async (adjustments: {skuId:string;skuName?:string;brand?:string;barcode?:string;location:string;expiredDate:string;newQty:string|number;operatorName:string;notes:string;id?:string;warehouseId?:string;expectedQty?:number}[], auditRecords:PhysicalAuditItem[] = []): Promise<boolean> => {
+  const handleAdjustStockCountBatch = async (adjustments: {skuId:string;skuName?:string;brand?:string;barcode?:string;location:string;expiredDate:string;productionCode?:string;newQty:string|number;operatorName:string;notes:string;id?:string;warehouseId?:string;expectedQty?:number}[], auditRecords:PhysicalAuditItem[] = []): Promise<boolean> => {
     if(countSaveLock.current) return false;
     countSaveLock.current=true;
     try {
@@ -97,12 +100,13 @@ export function useStockCountHandlers({
         if(!wh) throw Error('Identitas gudang tidak tersedia. Buat ulang sesi hitung.');
         const newQtyNum=typeof adj.newQty==='number'?adj.newQty:Number(adj.newQty);
         if(!Number.isSafeInteger(newQtyNum)||newQtyNum<0) throw Error('Jumlah fisik tidak valid.');
-        const idx=findStockIndex(workingStock,adj.skuId,adj.expiredDate,adj.location,adj.id,wh);
+        const idx=findStockIndex(workingStock,adj.skuId,adj.expiredDate,adj.location,adj.id,wh,adj.productionCode);
         if(idx<0){
           if(adj.expectedQty!==0) throw Error('Batch stok tidak ditemukan. Muat ulang sesi hitung.');
           const normEd=normalizeDateToDmy(adj.expiredDate);
           const cleanLoc=adj.location.trim().toUpperCase();
-          const newId=getCanonicalStockId(adj.skuId,normEd,cleanLoc,wh);
+          const normPc=normalizeProductionCode(adj.productionCode);
+          const newId=getCanonicalStockId(adj.skuId,normEd,cleanLoc,wh,normPc);
           if(seen.has(newId)) throw Error('Batch stok terhitung dua kali.');
           seen.add(newId);
           const tmpl=workingStock.find(s=>s.skuId.toLowerCase()===adj.skuId.toLowerCase());
@@ -119,6 +123,7 @@ export function useStockCountHandlers({
             brand:tmpl?.brand||cat?.brand||adj.brand,
             barcode:tmpl?.barcode||cat?.barcode||adj.barcode,
             expiredDate:normEd,
+            ...(normPc?{productionCode:normPc}:{}),
             location:cleanLoc,
             qty:newQtyNum,
             totalQtySku:newQtyNum,
@@ -145,7 +150,7 @@ export function useStockCountHandlers({
           touchedIds.add(newId);
           touchedSkus.add(created.skuId.trim().toUpperCase());
           const logId='log_count_'+crypto.randomUUID();
-          batch.set(doc(db,'logs',logId),{id:logId,timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId:created.skuId,skuName:created.skuName,warehouseId:wh,locationFrom:cleanLoc,locationTo:cleanLoc,qty:Math.abs(newQtyNum),description:'Cek Fisik PLUS: '+adj.notes,user:adj.operatorName});
+          batch.set(doc(db,'logs',logId),{id:logId,timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId:created.skuId,skuName:created.skuName,warehouseId:wh,expiredDate:normEd,...(normPc?{productionCode:normPc}:{}),locationFrom:cleanLoc,locationTo:cleanLoc,qty:Math.abs(newQtyNum),description:'Cek Fisik PLUS: '+adj.notes,user:adj.operatorName});
           continue;
         }
         const source=workingStock[idx];
@@ -158,7 +163,7 @@ export function useStockCountHandlers({
         touchedSkus.add(source.skuId.trim().toUpperCase());
         const diff=newQtyNum-source.qty;
         const logId='log_count_'+crypto.randomUUID();
-        batch.set(doc(db,'logs',logId),{id:logId,timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId:source.skuId,skuName:source.skuName,warehouseId:wh,locationFrom:source.location,locationTo:source.location,qty:Math.abs(diff),description:'Cek Fisik '+(diff>=0?'PLUS':'MINUS')+': '+adj.notes,user:adj.operatorName});
+        batch.set(doc(db,'logs',logId),{id:logId,timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId:source.skuId,skuName:source.skuName,warehouseId:wh,expiredDate:source.expiredDate,...(source.productionCode?{productionCode:source.productionCode}:{}),locationFrom:source.location,locationTo:source.location,qty:Math.abs(diff),description:'Cek Fisik '+(diff>=0?'PLUS':'MINUS')+': '+adj.notes,user:adj.operatorName});
       }
       const skuTotals:Record<string,number>={};
       for(const row of workingStock){const k=row.skuId.trim().toUpperCase();skuTotals[k]=(skuTotals[k]||0)+row.qty;}
@@ -204,7 +209,7 @@ export function useStockCountHandlers({
           if (record.skuId) {
             if (record.physicalQty > 0) {
               adjustments.push({
-                id: getCanonicalStockId(record.skuId, record.expiredDate, record.location, count.warehouseId),
+                id: getCanonicalStockId(record.skuId, record.expiredDate, record.location, count.warehouseId, record.productionCode),
                 skuId: record.skuId,
                 skuName: record.skuName,
                 brand: record.brand,
@@ -212,6 +217,7 @@ export function useStockCountHandlers({
                 warehouseId: count.warehouseId,
                 location: record.location,
                 expiredDate: record.expiredDate,
+                productionCode: record.productionCode,
                 newQty: record.physicalQty,
                 expectedQty: 0,
                 operatorName: currentUser?.fullName || '',
@@ -234,7 +240,7 @@ export function useStockCountHandlers({
         }
         if (record.difference) adjustments.push({
           id: row.id, skuId: record.skuId, warehouseId: count.warehouseId,
-          location: record.location, expiredDate: record.expiredDate,
+          location: record.location, expiredDate: record.expiredDate, productionCode: row.productionCode,
           newQty: record.physicalQty, expectedQty: record.systemQty,
           operatorName: currentUser?.fullName || '', notes: 'Persetujuan ' + record.notes,
         });
