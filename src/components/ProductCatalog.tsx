@@ -14,6 +14,7 @@ import {
   type ParsedCatalogSheetRow
 } from '../utils/catalogSync';
 import * as XLSX from 'xlsx';
+import { readWorkbookMatrices } from '../utils/excelSheets';
 import { 
   Plus, 
   Search, 
@@ -668,18 +669,30 @@ export default function ProductCatalog({
 
   const processFile = (file: File) => {
     const reader = new FileReader();
+    reader.onerror = () => alert('File "' + file.name + '" tidak dapat dibuka oleh browser. Tutup file di Excel lalu coba lagi.');
     reader.onload = (evt) => {
       try {
         const data = new Uint8Array(evt.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: 'array' });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const rawAoA = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1, defval: '' });
-        const normalizedRows = extractCatalogRowsFromAoA(rawAoA);
-        parseRawSheetData(normalizedRows);
+        // Read every sheet (data is not always on the first one) and repair wrong sheet sizes from exports.
+        const candidates = readWorkbookMatrices(workbook).map(sheet => {
+          const normalized = extractCatalogRowsFromAoA(sheet.rows);
+          const parsed = parseCatalogSheetRows(normalized, catalog, getProductPackSizes, getProductBrand, getBarcodeForSku);
+          return { name: sheet.name, parsed, valid: parsed.filter(r => r.status !== 'INVALID').length };
+        });
+        const best = candidates.find(c => c.valid > 0) || candidates.find(c => c.parsed.length > 0);
+        if (!best) {
+          setParsedImportRows([]);
+          alert('Tidak ada baris data yang terbaca dari file "' + file.name + '" (' + workbook.SheetNames.length + ' sheet: ' + workbook.SheetNames.join(', ') + ').\n\nPastikan baris pertama berisi judul kolom (mis. SKU ID, Nama Barang, Qty CTN, Qty Inner) dan baris berikutnya berisi data. Gunakan "Unduh Template" bila ragu.');
+          return;
+        }
+        setParsedImportRows(best.parsed);
+        if (best.valid === 0) {
+          alert('File terbaca (sheet "' + best.name + '", ' + best.parsed.length + ' baris), tetapi tidak ada baris valid. Lihat kolom status di tabel pratinjau. Kolom kode barang harus berjudul mis. "SKU ID", "Kode Barang", atau "SKU".');
+        }
       } catch (err) {
         console.error('Error parsing excel:', err);
-        alert('Gagal membaca file Excel/CSV. Pastikan format file valid.');
+        alert('Gagal membaca file Excel/CSV "' + file.name + '": ' + (err instanceof Error ? err.message : String(err)) + '. Jika file dilindungi password, simpan ulang tanpa password.');
       }
     };
     reader.readAsArrayBuffer(file);
@@ -715,6 +728,7 @@ export default function ProductCatalog({
     });
 
     const normalizedRows = extractCatalogRowsFromAoA(rawAoA);
+    if (normalizedRows.length === 0) alert('Tidak ada baris data yang terbaca dari teks yang ditempel.');
     parseRawSheetData(normalizedRows);
   };
 
