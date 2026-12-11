@@ -2665,7 +2665,7 @@ export default function MabangWmsOutbound({
                 Kode Keranjang
               </span>
               <input
-                ref={distBasketInputRef}
+                ref={distBasketInputRef} data-wms-scan="submit"
                 type="text"
                 placeholder={distActiveBatchOrders.length > 0 && !distBoundBasket ? "Ketik/scan kode keranjang..." : "Kode keranjang..."}
                 value={distBasketInput}
@@ -3336,7 +3336,7 @@ export default function MabangWmsOutbound({
               <form onSubmit={useBaselineSort ? handleBaselineLoadSortTask : handleLoadSortTask} className="flex items-center text-xs border border-slate-300 rounded overflow-hidden bg-white">
                 <span className="px-2 py-1.5 bg-slate-100 text-slate-700 border-r border-slate-300 font-bold whitespace-nowrap">1. Muat Induk</span>
                 <input
-                  ref={sortTaskInputRef}
+                  ref={sortTaskInputRef} data-wms-scan="submit"
                   type="text"
                   placeholder="Pindai keranjang induk (contoh GB-01)..."
                   value={sortTaskInput}
@@ -3354,7 +3354,7 @@ export default function MabangWmsOutbound({
                   2. Kode Packer
                 </span>
                 <input
-                  ref={sortPackerPrefixRef}
+                  ref={sortPackerPrefixRef} data-wms-scan="submit"
                   type="text"
                   placeholder="Kosong (Manual)"
                   value={sortPackerPrefix}
@@ -3397,7 +3397,7 @@ export default function MabangWmsOutbound({
                 <input
                   type="text"
                   placeholder="Tembak barcode SKU untuk sortir..."
-                  ref={sortProductRef}
+                  ref={sortProductRef} data-wms-scan="submit"
                   value={sortProductInput}
                   onChange={e => setSortProductInput(e.target.value)}
                   disabled={savingSort || sortSlots.length === 0}
@@ -3657,7 +3657,7 @@ export default function MabangWmsOutbound({
                       className="flex items-center gap-1.5 ml-auto"
                     >
                       <input
-                        ref={sortBasketInputRef}
+                        ref={sortBasketInputRef} data-wms-scan="submit"
                         type="text"
                         placeholder={`Kode anak keranjang Slot #${sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1}...`}
                         value={sortBasketInputManual}
@@ -4180,7 +4180,7 @@ export default function MabangWmsOutbound({
             <form onSubmit={handleLoadDeliveryBasket} className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
               <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300 font-bold">Pindai kode keranjang</span>
               <input
-                ref={deliveryBasketInputRef}
+                ref={deliveryBasketInputRef} data-wms-scan="submit"
                 type="text"
                 placeholder="Pindai / ketik nomor keranjang (contoh B-01)..."
                 value={deliveryBasketInput}
@@ -4230,7 +4230,7 @@ export default function MabangWmsOutbound({
             <form onSubmit={handleDeliveryScanProduct} className="wms-scan-field flex items-center text-xs border border-emerald-400 rounded-md overflow-hidden bg-white shadow-sm ring-1 ring-emerald-200">
               <span className="px-2.5 py-1.5 bg-emerald-500 text-white font-bold">Pindai SKU</span>
               <input
-                ref={deliveryProductRef}
+                ref={deliveryProductRef} data-wms-scan="submit"
                 type="text"
                 placeholder="Tembak barcode produk..."
                 value={deliveryProductInput}

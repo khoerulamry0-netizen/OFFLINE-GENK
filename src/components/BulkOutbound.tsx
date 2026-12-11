@@ -2169,7 +2169,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
                   <div className="relative flex-1">
                     <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
-                      ref={scanInputRef}
+                      ref={scanInputRef} data-wms-scan="submit"
                       type="text"
                       value={barcodeSearchInput}
                       onChange={(e) => setBarcodeSearchInput(e.target.value)}
@@ -3981,7 +3981,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
                           <div className="wms-scan-field relative z-20 w-full flex items-center gap-2">
                             <input
                               type="text"
-                              placeholder="Input SKU / Scan Barcode..."
+                              placeholder="Input SKU / Scan Barcode..." data-wms-scan="submit"
                               value={packingManualCode}
                               disabled={SERVER_SCAN_ENABLED ? (!packingReady || packingBusy) : packingBusy}
                               onChange={(e) => setPackingManualCode(e.target.value)}

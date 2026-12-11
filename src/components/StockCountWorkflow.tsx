@@ -629,7 +629,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
         </div>
       ) : (
         <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); openRack(rackInput); }}>
-          <input aria-label="Kode rak" className="min-w-0 flex-1 rounded border p-2" placeholder="Kode rak, mis. RAK-B02"
+          <input aria-label="Kode rak" data-wms-scan="submit" className="min-w-0 flex-1 rounded border p-2" placeholder="Kode rak, mis. RAK-B02"
             value={rackInput} onChange={event => setRackInput(event.target.value)} />
           <button className="rounded border px-3" type="submit" disabled={busy}>Buka rak</button>
           <button className="rounded bg-teal-700 px-3 py-2 text-white" type="button" disabled={busy} onClick={() => setScanner('rack')}>Scan rak</button>
@@ -641,7 +641,7 @@ export default function StockCountWorkflow({ stock, catalog = [], audits, user, 
           {isBrandMode ? `2. Scan atau pilih barang Brand ${selectedBrand}` : `2. Scan barang di ${rack}`}
         </h2>
         <div className="flex flex-wrap gap-2">
-          <input aria-label="Barcode atau SKU" value={barcode} className="min-w-0 flex-1 rounded border p-2"
+          <input aria-label="Barcode atau SKU" data-wms-scan="field" value={barcode} className="min-w-0 flex-1 rounded border p-2"
             onChange={event => { setBarcode(event.target.value); setSelectedId(''); }} placeholder="Barcode, SKU, atau nama barang" />
           <button className="rounded bg-teal-700 px-3 py-2 text-white" type="button" onClick={() => setScanner('product')}>Scan barcode</button>
         </div>

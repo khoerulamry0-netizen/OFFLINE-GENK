@@ -384,7 +384,7 @@ export default function LocationTransferManager({
                 </label>
                 <input
                   type="text"
-                  placeholder="Scan atau ketik lokasi (ex: RAK-B02)"
+                  placeholder="Scan atau ketik lokasi (ex: RAK-B02)" data-wms-scan="field"
                   value={toLoc}
                   onChange={(e) => setToLoc(sanitizeLocation(e.target.value))}
                   className="w-full bg-[#161B25] border border-emerald-500/50 text-white font-mono text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.1)]"

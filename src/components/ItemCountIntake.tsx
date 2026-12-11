@@ -201,7 +201,7 @@ export default function ItemCountIntake({branch, stock, catalog, audits, isAdmin
     {!readOnly && <form ref={formRef} onSubmit={submit} className="grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
       <label className="grid gap-1">Barcode
         <span className="flex gap-2">
-          <input aria-label="Barcode" value={barcode} onChange={event => { setBarcode(event.target.value); setSkuName(''); }} onBlur={() => lookUp(barcode)}
+          <input aria-label="Barcode" data-wms-scan="field" value={barcode} onChange={event => { setBarcode(event.target.value); setSkuName(''); }} onBlur={() => lookUp(barcode)}
             className={inputClass} maxLength={100} autoComplete="off" />
           <button type="button" className={actionClass} aria-label="Scan barcode" onClick={() => setScanner(true)}><ScanBarcode size={21} /></button>
         </span>

@@ -1003,7 +1003,7 @@ export default function CourierManifestManager({
 
             <form onSubmit={handleScanSubmit} className="flex gap-2">
               <input
-                ref={scanInputRef}
+                ref={scanInputRef} data-wms-scan="submit"
                 type="text"
                 autoFocus
                 placeholder="Scan barcode No. Order / No. Resi..."
