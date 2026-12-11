@@ -4,7 +4,7 @@
  .theme-citrus.theme-chelsea .trueblue-stock-table {--stock-text:#012552;--stock-secondary:#234370;--stock-line:#b5c9e8;--stock-surface:#fff;--stock-head:#034694;--stock-group:#dfe9fa;--stock-hover:#eef4fd;--stock-link:#034694;--stock-green:#146c43;--stock-green-bg:#e3f7ec;--stock-amber:#8a5300;--stock-amber-bg:#fff4d6;--stock-red:#a52b3e;--stock-red-bg:#ffeef1;color:var(--stock-text);}
  .theme-citrus .trueblue-stock-table .stock-scope-note {margin:0;padding:13px 16px;font-size:12px;line-height:1.6;color:var(--stock-secondary);background:var(--stock-surface);border-bottom:1px solid var(--stock-line);}
  .theme-citrus .trueblue-stock-table .stock-table-scroll {max-height:72dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 16px;}
- .theme-citrus .trueblue-stock-table table {width:100%;min-width:880px;border-collapse:separate;border-spacing:0;font-size:13px;}
+ .theme-citrus .trueblue-stock-table table {width:100%;min-width:980px;border-collapse:separate;border-spacing:0;font-size:13px;}
  
  /* Header Kolom Global di Bagian Atas */
  .theme-citrus .trueblue-stock-table thead th {position:sticky;top:0;z-index:2;background:var(--stock-head)!important;color:var(--stock-secondary)!important;font-size:12px;letter-spacing:0;text-transform:none;padding:12px;border-top:1px solid var(--stock-line);border-bottom:1px solid var(--stock-line)!important;white-space:nowrap;}

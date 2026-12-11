@@ -42,8 +42,8 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
     <p className="stock-scope-note">{t('stock.scopeNote', { scope: scopeLabel })}</p>
     <div className="stock-table-scroll" tabIndex={0} aria-label="Tabel stok, gulir untuk melihat rincian">
       <table>
-        <thead><tr><th scope="col">{t('stock.locationWarehouse')}</th><th scope="col">{t('stock.expiryDate')}</th><th scope="col" className="stock-number">{t('stock.physical')}</th><th scope="col" className="stock-number">{t('stock.allocated')}</th><th scope="col" className="stock-number">{t('stock.available')}</th><th scope="col">{t('stock.remainingEd')}</th><th scope="col">{t('stock.action')}</th></tr></thead>
-        {groups.length === 0 && <tbody><tr><td colSpan={7} className="stock-empty">{t('stock.noMatch')}</td></tr></tbody>}
+        <thead><tr><th scope="col">{t('stock.locationWarehouse')}</th><th scope="col">{t('stock.expiryDate')}</th><th scope="col">{language === 'en' ? 'Production Code' : 'Kode Produksi'}</th><th scope="col" className="stock-number">{t('stock.physical')}</th><th scope="col" className="stock-number">{t('stock.allocated')}</th><th scope="col" className="stock-number">{t('stock.available')}</th><th scope="col">{t('stock.remainingEd')}</th><th scope="col">{t('stock.action')}</th></tr></thead>
+        {groups.length === 0 && <tbody><tr><td colSpan={8} className="stock-empty">{t('stock.noMatch')}</td></tr></tbody>}
         {groups.map(group => {
           const item = group.items[0], total = totals.get(group.key)!;
           const mappedBarcode = getBarcodeForSku(item.skuId);
@@ -51,7 +51,7 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
           const brand = item.brand || group.items.find(r => r.brand)?.brand || '-';
           const sellingPrice = catalogMap.get(normalizeSkuKey(item.skuId))?.sellingPrice;
           return <tbody key={group.key} className="stock-group-tbody" aria-label={`SKU ${item.skuId}`}>
-            <tr className="stock-group-row"><th scope="rowgroup" colSpan={7} className="stock-group-heading">
+            <tr className="stock-group-row"><th scope="rowgroup" colSpan={8} className="stock-group-heading">
               <div className="stock-group-layout">
                 <div className="stock-product">
                   <button type="button" className="stock-product-link" title={t('stock.viewHistory')} onClick={() => onHistory(item)}><span>SKU {item.skuId}</span><strong>{item.skuName}</strong><History size={15}/></button>
@@ -70,15 +70,16 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
               const breakdown = getItemStockBreakdown(row, locked), status = inventoryStatus(row, language), pickable = isStockPickable(row);
               const warehouse = row.warehouseName || (row.warehouseId && row.warehouseId !== 'WH-CENTRAL' ? row.warehouseId : t('stock.centralWarehouse'));
               return <tr key={row.id} className={'stock-detail-row' + (!pickable ? ' stock-unpickable' : '')}>
-                <td className="stock-mobile-cell" colSpan={7}>
+                <td className="stock-mobile-cell" colSpan={8}>
                   <div className="stock-mobile-location"><strong><MapPin size={15}/>{row.location}</strong><span className={`stock-status stock-status-${status.tone}`}>{status.label}</span></div>
-                  <div className="stock-mobile-meta">{warehouse} · {inventoryDateLabel(row, language)}{row.productionCode ? ` · PC ${row.productionCode}` : ''}</div>
+                  <div className="stock-mobile-meta">{warehouse} · {inventoryDateLabel(row, language)}{row.productionCode ? ` · ${language === 'en' ? 'Prod. code' : 'Kode Produksi'} ${row.productionCode}` : ''}</div>
                   <dl className="stock-mobile-quantities"><div><dt>{t('stock.physical')}</dt><dd>{formatNumber(breakdown.physicalQty)}</dd></div><div className={breakdown.lockedQty > 0 ? 'stock-allocated' : ''}><dt>{t('stock.allocated')}</dt><dd>{formatNumber(breakdown.lockedQty)}</dd></div><div className={pickable ? 'stock-available' : 'stock-held'}><dt>{t('stock.available')}</dt><dd>{formatNumber(breakdown.availableQty)}</dd></div></dl>
                   {!pickable && <p className="stock-held-note">{t('stock.unpickable')}</p>}
                   <div className="stock-mobile-footer">{packs(row)}{actions(row)}</div>
                 </td>
                 <td className="stock-desktop-cell"><strong className="stock-location"><MapPin size={15}/>{row.location}</strong><small className="stock-warehouse">{warehouse}</small></td>
-                <td className="stock-desktop-cell stock-date">{inventoryDateLabel(row, language)}{row.productionCode && <small className="stock-warehouse" title="Kode Produksi">PC {row.productionCode}</small>}</td>
+                <td className="stock-desktop-cell stock-date">{inventoryDateLabel(row, language)}</td>
+                <td className="stock-desktop-cell stock-production-code">{row.productionCode ? <strong>{row.productionCode}</strong> : <span className="stock-warehouse">-</span>}</td>
                 <td className="stock-desktop-cell stock-number"><strong className="stock-quantity">{formatNumber(breakdown.physicalQty)}</strong>{packs(row)}</td>
                 <td className={'stock-desktop-cell stock-number' + (breakdown.lockedQty > 0 ? ' stock-allocated' : '')}><strong className="stock-quantity">{formatNumber(breakdown.lockedQty)}</strong>{breakdown.lockedQty > 0 && <small>{t('stock.unallocated')}</small>}</td>
                 <td className={'stock-desktop-cell stock-number ' + (pickable ? 'stock-available' : 'stock-held')}><strong className="stock-quantity">{formatNumber(breakdown.availableQty)}</strong>{!pickable && <small>{t('stock.unpickable')}</small>}</td>
@@ -86,7 +87,7 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
                 <td className="stock-desktop-cell">{actions(row)}</td>
               </tr>;
             })}
-            <tr className="stock-group-spacer" aria-hidden="true"><td colSpan={7}></td></tr>
+            <tr className="stock-group-spacer" aria-hidden="true"><td colSpan={8}></td></tr>
           </tbody>;
         })}
       </table>
