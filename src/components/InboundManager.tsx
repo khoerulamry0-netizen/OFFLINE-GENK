@@ -608,7 +608,7 @@ export default function InboundManager({
     }
     if (result.items.length === 0) {
       alert(
-        'Tidak ada baris barang yang terdeteksi dari PDF ini. Pastikan PDF berupa teks digital (seperti Delivery Note Baskit atau GRN TKS, bukan hasil foto scan).'
+        'Tidak ada baris barang yang terdeteksi dari PDF ini. Pastikan PDF berupa teks digital (seperti Delivery Note Baskit atau GRN, bukan hasil foto scan).'
       );
       return;
     }
@@ -2397,7 +2397,7 @@ export default function InboundManager({
                       type="text"
                       value={grnHeader.grnNo}
                       onChange={e => setGrnHeader(prev => ({ ...prev, grnNo: e.target.value }))}
-                      placeholder="GRN/TKS/WH-TGR-BASKIT-..."
+                      placeholder="GRN/OD/WH-TGR-BASKIT-..."
                       className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-emerald-300 font-mono font-bold"
                     />
                   </div>

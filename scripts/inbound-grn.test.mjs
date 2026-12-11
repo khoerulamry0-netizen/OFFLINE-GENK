@@ -126,18 +126,18 @@ test('splitGrnRow assigns sequential boxes and carries remaining listQty cleanly
   assert.equal(afterFirstSplit[1].sourceItemId, 'row-1');
 });
 
-test('GRN number generation and Indonesian date formatting match TKS GRN format', () => {
+test('GRN number generation and Indonesian date formatting match OD GRN format', () => {
   assert.equal(formatGrnIndonesianDate('2026-05-02'), '02 Mei 2026');
   const first = generateGrnNumber('PT. Baskit Technology Aplikasi', '2026-05-02', [], 'WH-TGR');
-  assert.equal(first, 'GRN/TKS/WH-TGR-BASKIT-02-05-2026/001');
+  assert.equal(first, 'GRN/OD/WH-TGR-BASKIT-02-05-2026/001');
 
   const next = generateGrnNumber(
     'BASKIT',
     '2026-05-02',
-    ['GRN/TKS/WH-TGR-BASKIT-02-05-2026/011'],
+    ['GRN/OD/WH-TGR-BASKIT-02-05-2026/011'],
     'WH-TGR'
   );
-  assert.equal(next, 'GRN/TKS/WH-TGR-BASKIT-02-05-2026/012');
+  assert.equal(next, 'GRN/OD/WH-TGR-BASKIT-02-05-2026/012');
 });
 
 test('buildGrnDocumentsFromHistory groups GRN rows in order including unreceived 0-actual rows', () => {
@@ -163,7 +163,7 @@ test('buildGrnDocumentsFromHistory groups GRN rows in order including unreceived
       status: 'RECEIVED',
       receivedDate: '2026-12-08',
       operator: 'Annas',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-08-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-08-12-2026/001',
       grnDate: '2026-12-08',
       vehicleNo: 'B 1234 XY',
       vehicleType: 'Grand Max',
@@ -192,7 +192,7 @@ test('buildGrnDocumentsFromHistory groups GRN rows in order including unreceived
       status: 'RECEIVED',
       receivedDate: '2026-12-08',
       operator: 'Annas',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-08-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-08-12-2026/001',
       grnDate: '2026-12-08',
       vehicleNo: 'B 1234 XY',
       vehicleType: 'Grand Max',
@@ -645,7 +645,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
   let seqId = 1;
   const part1Plan = planPartialInboundBackorder(drafts, {
     poNumber: 'DN-BASKIT-100',
-    grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001',
+    grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001',
     currentPartNumber: 1,
     supplierName: 'PT Pillar Brite Care',
     customerName: 'BASKIT',
@@ -669,7 +669,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
   assert.equal(p2SkuA?.actualQty, 0);
   assert.equal(p2SkuA?.expiredDate, '', 'PDF blank ED stays blank on Part 2');
   assert.equal(p2SkuA?.partialPartNumber, 2);
-  assert.equal(p2SkuA?.parentGrnNo, 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001');
+  assert.equal(p2SkuA?.parentGrnNo, 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001');
   assert.equal(p2SkuB?.expectedQty, 35, 'Remaining uses actualQty (damage still counts as delivered): 60 - 25 = 35');
   assert.equal(p2SkuB?.expiredDate, '31/12/2028', 'Explicit Excel ED is preserved on Part 2');
   assert.equal(p2SkuD?.expectedQty, 40, 'Unreceived SKU carries full qty to Part 2');
@@ -679,7 +679,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     {
       ...asnRow1,
       id: 'grn1-a',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001',
       grnDate: '2026-12-09',
       expectedQty: 100,
       actualQty: 50,
@@ -694,7 +694,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     {
       ...asnRow2,
       id: 'grn1-b',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001',
       grnDate: '2026-12-09',
       expectedQty: 60,
       actualQty: 25,
@@ -709,7 +709,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     {
       ...asnRow3,
       id: 'grn1-c',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001',
       grnDate: '2026-12-09',
       expectedQty: 20,
       actualQty: 25,
@@ -724,7 +724,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     {
       ...asnRow4,
       id: 'grn1-d',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/001',
       grnDate: '2026-12-09',
       expectedQty: 40,
       actualQty: 0,
@@ -800,7 +800,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     ],
     {
       poNumber: 'DN-BASKIT-100',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/002',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/002',
       currentPartNumber: 2,
       supplierName: 'PT Pillar Brite Care',
       customerName: 'BASKIT',
@@ -841,7 +841,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
     ],
     {
       poNumber: 'DN-BASKIT-100',
-      grnNo: 'GRN/TKS/WH-TGR-BASKIT-11-12-2026/001',
+      grnNo: 'GRN/OD/WH-TGR-BASKIT-11-12-2026/001',
       currentPartNumber: 3,
       supplierName: 'PT Pillar Brite Care',
       customerName: 'BASKIT',
@@ -857,7 +857,7 @@ test('Partial inbound workflow plans Part 1 -> Part 2 -> Part 3 backorders, hand
   const grnPart2Row = {
     ...asnRow1,
     id: 'grn2-a',
-    grnNo: 'GRN/TKS/WH-TGR-BASKIT-09-12-2026/002',
+    grnNo: 'GRN/OD/WH-TGR-BASKIT-09-12-2026/002',
     grnDate: '2026-12-10',
     expectedQty: 50,
     actualQty: 50,

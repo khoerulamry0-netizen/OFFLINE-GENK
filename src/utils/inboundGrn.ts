@@ -143,7 +143,7 @@ export function generateGrnNumber(
   const [yyyy, mm, dd] = cleanIso.split('-');
   const custCode = customerCodeForGrnNo(customerName);
   const cleanWh = (warehouseCode || 'WH-TGR').toUpperCase().replace(/[^A-Z0-9-]+/g, '') || 'WH-TGR';
-  const prefix = `GRN/TKS/${cleanWh}-${custCode}-${dd}-${mm}-${yyyy}/`;
+  const prefix = `GRN/OD/${cleanWh}-${custCode}-${dd}-${mm}-${yyyy}/`;
 
   let maxSeq = 0;
   for (const existing of existingGrnNos) {
