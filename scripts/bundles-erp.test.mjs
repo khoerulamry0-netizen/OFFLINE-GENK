@@ -113,7 +113,7 @@ test('ERP API migration exposes only the two key-protected RPCs to anon', () => 
 });
 
 test('ERP order endpoint: key-protected, all-or-nothing, idempotent, bundle-aware', () => {
-  const sql = readFileSync('supabase/migrations/20261211140000_erp_order_api.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20261211140000_erp_order_api.sql', 'utf8').replace(/\r\n/g, '\n');
   const anonGrants = [...sql.matchAll(/grant execute on function ([\w.]+)\([^)]*\) to anon/g)].map(m => m[1]);
   assert.deepEqual(anonGrants, ['public.erp_create_order']);
   assert.match(sql, /v_branch text := wms_private\.erp_branch_for_key\(p_api_key\)/);

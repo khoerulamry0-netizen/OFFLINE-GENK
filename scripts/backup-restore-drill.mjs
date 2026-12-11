@@ -22,7 +22,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const PROJECT_REF = 'lljhiottyfvgomzazwig'; // TKS WMS only
+// Supabase project of THIS warehouse. Required: set WMS_PROJECT_REF before running.
+// Never the TKS WMS project (lljhiottyfvgomzazwig) or TRUEBLUE (suwaodhkmrvpzyuhzujf).
+export const PROJECT_REF = (process.env.WMS_PROJECT_REF || '').trim();
+const FORBIDDEN_REFS = ['lljhiottyfvgomzazwig', 'suwaodhkmrvpzyuhzujf'];
 export const RESTORED_COLLECTIONS = ['stock', 'catalog', 'warehouses', 'settings'];
 const MAX_AGE_HOURS = 26;
 
@@ -195,9 +198,11 @@ async function main() {
   const started = new Date();
   const stamp = started.toISOString().slice(0, 10);
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  if (!PROJECT_REF) { console.error('Isi dulu WMS_PROJECT_REF (project ref Supabase gudang ini).'); process.exit(1); }
+  if (FORBIDDEN_REFS.includes(PROJECT_REF)) { console.error(`Project ${PROJECT_REF} bukan milik gudang ini. Dibatalkan.`); process.exit(1); }
   const PGlite = await loadPglite();
 
-  console.log(`Uji pemulihan backup TKS WMS (${PROJECT_REF}) — produksi hanya dibaca.`);
+  console.log(`Uji pemulihan backup WMS (${PROJECT_REF}) — produksi hanya dibaca.`);
   const [defsRow] = prodQuery(`select json_build_object(
     'defs', json_build_array(
       pg_get_functiondef('wms_private.capture_branch_backup(text,text)'::regprocedure),

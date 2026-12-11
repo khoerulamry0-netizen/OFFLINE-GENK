@@ -15,11 +15,11 @@ const data = {
 const raw = JSON.stringify(data);
 const meta = { id: 'x', branch_id: 'B1', sha256: sha256Hex(raw), document_count: 4, stock_qty: 10 };
 
-test('drill targets the TKS WMS project only', () => {
-  assert.equal(PROJECT_REF, 'lljhiottyfvgomzazwig');
+test('drill takes the project from WMS_PROJECT_REF and refuses TKS/TRUEBLUE', () => {
+  assert.equal(PROJECT_REF, (process.env.WMS_PROJECT_REF || '').trim());
   const src = readFileSync(new URL('./backup-restore-drill.mjs', import.meta.url), 'utf8');
   assert.match(src, /--read-only/);
-  assert.doesNotMatch(src, /suwaodhkmrvpzyuhzujf/, 'never the TRUEBLUE project');
+  assert.match(src, /FORBIDDEN_REFS\.includes\(PROJECT_REF\)/, 'refuses TKS and TRUEBLUE refs');
   assert.doesNotMatch(src, /db push|--yes/);
 });
 
