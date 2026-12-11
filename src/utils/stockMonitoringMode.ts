@@ -4,7 +4,7 @@ export const isOperatorCountTab = (tab: string) => tab === 'count-barang' || tab
 export const isOperatorInboundTab = (tab: string) => tab === 'inbound' || tab === 'inventory';
 
 const stockMonitoringTabs = new Set([
-  'dashboard', 'inventory', 'bulk-transfer', 'daily-cycle-count', 'count-barang', 'inbound', 'catalog', 'users', 'erp-integration', 'stock-accuracy',
+  'dashboard', 'inventory', 'bulk-transfer', 'daily-cycle-count', 'count-barang', 'inbound', 'catalog', 'users', 'erp-integration', 'grn-letterhead', 'stock-accuracy',
   'picker-hub', 'b2b-input', 'b2b-picking', 'b2b-packing', 'b2b-history', 'b2b-productivity',
   'online-input', 'online-picking', 'online-sorting', 'online-packing', 'online-history',
 ]);

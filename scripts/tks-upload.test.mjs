@@ -54,7 +54,7 @@ test('upload Excel respects FEFO quantities and inbound rack assignments', async
     assert.equal(issued,undefined);
     assert.match(notices.at(-1),/kurang 6 pcs/);
     await act(() => root.render(React.createElement(Inbound,{stock:[],catalog:[{skuId:'TEST',skuName:'Uji'}], currentUser:{id:'test',role:'Administrator'}, onAddLog:()=>{}, onUpdateStock:()=>{}})));
-    await act(() => buttons().find(b=>b.textContent.includes('Import Excel / Manual')).click());
+    await act(() => buttons().find(b=>b.textContent.trim() === 'Import Excel').click());
     await upload({'Barcode':'8991234560001','SKU ID':'TEST',Qty:10,'Kondisi Barang':'Good','ED Barang':'01/01/2090','Jumlah Box':1,'Lokasi Target':'RAK-B02'});
     assert.ok([...document.querySelectorAll('tr input')].some(input=>input.value==='RAK-B02'));
   } finally {

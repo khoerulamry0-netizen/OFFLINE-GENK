@@ -8,6 +8,8 @@ import {
   exportGrnToExcel,
   UNRECEIVED_REMARK,
 } from '../utils/inboundGrn';
+import { useGrnLetterhead } from '../hooks/useGrnLetterhead';
+import { grnLetterheadDetailLines } from '../utils/grnLetterhead';
 
 interface GrnPrintModalProps {
   document: GrnDocument | null;
@@ -84,6 +86,7 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
 
     return base;
   }, [grnDoc]);
+  const letterhead = useGrnLetterhead();
 
   if (!grnDoc) return null;
 
@@ -93,7 +96,9 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
       ? ` (Part ${grnDoc.header.partialPartNumber})`
       : ''
   }`;
-  const logoUrl = `${window.location.origin}/wms-logo.png`;
+  const logoUrl = letterhead.logoDataUrl || `${window.location.origin}/wms-logo.png`;
+  const letterheadLines = grnLetterheadDetailLines(letterhead);
+  const showLogoBlock = letterhead.showLogo || Boolean(letterhead.brandName);
 
   const handlePrintPdf = () => {
     const existing = window.document.getElementById('grn-print-iframe');
@@ -313,14 +318,13 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
 <body>
   <div class="sheet">
     <div class="company-header">
-      <div class="company-logo">
-        <img src="${escapeHtml(logoUrl)}" alt="OFFLINE DIVISION" onerror="this.style.display='none'" />
-        <span class="company-logo-text">OFFLINE DIVISION</span>
-      </div>
+      ${showLogoBlock ? `<div class="company-logo">
+        ${letterhead.showLogo ? `<img src="${escapeHtml(logoUrl)}" alt="Logo" onerror="this.style.display='none'" />` : ''}
+        ${letterhead.brandName ? `<span class="company-logo-text">${escapeHtml(letterhead.brandName)}</span>` : ''}
+      </div>` : ''}
       <div class="company-info">
-        <h1>PT. TIRTA KUMALA SARI</h1>
-        <p>Jl. Taman Sari Raya No.29 Kel.Maphar Kec. Taman Sari Jakarta Barat, 11150</p>
-        <p>Telp : (62-21) 6390110</p>
+        <h1>${escapeHtml(letterhead.companyName)}</h1>
+        ${letterheadLines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
       </div>
     </div>
 
@@ -477,16 +481,17 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
         <div className="bg-white text-black rounded-lg shadow-2xl p-6 min-w-[920px] mx-auto border border-slate-300 font-sans text-xs">
           {/* Header */}
           <div className="relative flex items-center justify-center min-h-[56px] mb-3">
-            <div className="absolute left-0 top-0 flex items-center gap-2">
-              <img src="/wms-logo.png" alt="OFFLINE DIVISION" className="h-11 w-auto object-contain" />
-              <span className="text-xl font-black tracking-wide text-slate-900">OFFLINE DIVISION</span>
-            </div>
-            <div className="text-center">
-              <div className="text-sm font-extrabold tracking-wide">PT. TIRTA KUMALA SARI</div>
-              <div className="text-[11px] font-bold">
-                Jl. Taman Sari Raya No.29 Kel.Maphar Kec. Taman Sari Jakarta Barat, 11150
+            {showLogoBlock && (
+              <div className="absolute left-0 top-0 flex items-center gap-2">
+                {letterhead.showLogo && <img src={letterhead.logoDataUrl || '/wms-logo.png'} alt="Logo" className="h-11 w-auto object-contain" />}
+                {letterhead.brandName && <span className="text-xl font-black tracking-wide text-slate-900">{letterhead.brandName}</span>}
               </div>
-              <div className="text-[11px] font-bold">Telp : (62-21) 6390110</div>
+            )}
+            <div className="text-center">
+              <div className="text-sm font-extrabold tracking-wide">{letterhead.companyName}</div>
+              {letterheadLines.map(line => (
+                <div key={line} className="text-[11px] font-bold">{line}</div>
+              ))}
             </div>
           </div>
 

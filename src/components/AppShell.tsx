@@ -88,7 +88,8 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
      items: [
        { id: 'catalog', label: t('nav.catalog'), icon: Database, roles: [...management, 'Viewer'] },
        { id: 'users', label: t('nav.operators'), icon: Users, roles: management },
-       { id: 'erp-integration', label: t('nav.erpIntegration'), icon: Link2, roles: management }
+       { id: 'erp-integration', label: t('nav.erpIntegration'), icon: Link2, roles: management },
+       { id: 'grn-letterhead', label: 'Kop GRN', icon: FileText, roles: management }
      ]
    }
   ];

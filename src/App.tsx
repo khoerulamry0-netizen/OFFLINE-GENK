@@ -117,6 +117,7 @@ const InventoryReconciliation = React.lazy(() => import('./components/InventoryR
 const PickerHub = React.lazy(() => import('./components/PickerHub'));
 const CourierManifestManager = React.lazy(() => import('./components/CourierManifestManager'));
 const MarketplaceWebhook = React.lazy(() => import('./components/MarketplaceWebhook'));
+const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterheadSettings'));
 
 export default function App() {
   const { t, language, setLanguage } = useLanguage();
@@ -1547,7 +1548,7 @@ export default function App() {
     }
 
     if (role === 'Viewer') {
-      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'picker-hub') {
+      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'grn-letterhead' || activeTab === 'picker-hub') {
         setActiveTab('dashboard');
         return;
       }
@@ -3158,6 +3159,12 @@ export default function App() {
                 onSelectWarehouseId={setActiveWarehouseFilter}
                 branchOperationType={branchOperationType}
               />
+            </motion.div>
+          )}
+
+          {activeTab === 'grn-letterhead' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="grn-letterhead" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <GrnLetterheadSettings currentUser={currentUser} />
             </motion.div>
           )}
 

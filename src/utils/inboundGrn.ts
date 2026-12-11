@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { CatalogItem, InboundReceiptItem } from '../types';
+import { getGrnLetterhead, grnLetterheadDetailLines } from './grnLetterhead';
 
 export const UNRECEIVED_REMARK = 'Sku Tidak kami Terima Actual Barangnya';
 
@@ -363,10 +364,10 @@ export function buildGrnDocumentsFromHistory(items: InboundReceiptItem[]): GrnDo
 }
 
 export function exportGrnToExcel(doc: GrnDocument): void {
+  const letterhead = getGrnLetterhead();
   const aoa: Array<Array<string | number>> = [
-    ['PT. TIRTA KUMALA SARI'],
-    ['Jl. Taman Sari Raya No.29 Kel.Maphar Kec. Taman Sari Jakarta Barat, 11150'],
-    ['Telp : (62-21) 6390110'],
+    [letterhead.companyName],
+    ...grnLetterheadDetailLines(letterhead).map(line => [line]),
     [],
     ['Date', formatGrnIndonesianDate(doc.header.grnDate), '', 'GRN No', doc.header.grnNo],
     ['Customer Name', doc.header.customerName || '-'],

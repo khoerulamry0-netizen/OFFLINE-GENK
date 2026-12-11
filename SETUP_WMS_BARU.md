@@ -40,6 +40,7 @@ Project lain di komputer ini TIDAK BOLEH disentuh:
   cron backup harian 12:00 UTC.
 - `supabase/setup-baru/03_erp.sql` — fungsi ERP API (bundling + order dari ERP), jalankan setelah 01 dan 02.
 - `supabase/setup-baru/04_production_code.sql` — Kode Produksi opsional sebagai bagian identitas lot (stok, order, transfer, retur, hitung stok, ERP). Jalankan setelah 01–03; aman dijalankan ulang.
+- `supabase/setup-baru/05_grn_letterhead.sql` — izinkan Operator Inbound membaca pengaturan Kop GRN (menu Master Data → Kop GRN). Jalankan setelah 04; aman dijalankan ulang.
 - Pembaruan dari TKS (11 Des 2026): bundling, API ERP, order ERP, laporan Akurasi Stok, mode Handheld Scanner,
   pemecahan file besar, backup restore drill. Drill butuh `WMS_PROJECT_REF` (project Supabase gudang ini);
   menolak project TKS dan TRUEBLUE.

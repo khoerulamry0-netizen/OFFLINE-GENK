@@ -22,13 +22,7 @@ import {
 import { resolvePreferredSkuName } from '../utils/catalogSync';
 import { ensureCentralWarehouse } from '../utils/warehouseRouting';
 import { findSkuId, updateDynamicBarcodeRegistry } from '../data/barcodeMap';
-import {
-  extractPdfLinesFromFile,
-  parseInboundPdfLines,
-  fallbackSkuFromName,
-  type PdfInboundMode,
-  type PdfInboundDocType,
-} from '../utils/inboundPdfParser';
+import { fallbackSkuFromName } from '../utils/inboundPdfParser';
 import {
   type GrnHeaderMetadata,
   type GrnRowDraft,
@@ -123,17 +117,6 @@ interface ParsedInboundRow {
   isValid: boolean;
   isNewCatalogSku?: boolean;
   error?: string;
-}
-
-interface PdfDraftRow {
-  id: string;
-  brand: string;
-  skuId: string;
-  skuName: string;
-  barcode: string;
-  uom: string;
-  listQty: number;
-  matchedCatalog: boolean;
 }
 
 const parseWholeNumberInput = (raw: string): number => {
@@ -369,24 +352,8 @@ export default function InboundManager({
   // ADMIN UPLOAD / IMPORT MODAL STATE
   // =========================================================================
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeImportTab, setActiveImportTab] = useState<'pdf' | 'excel' | 'text' | 'manual'>('pdf');
 
-  // Dedicated PDF Surat Jalan Upload State
-  const [pdfParsing, setPdfParsing] = useState(false);
-  const [pdfFileName, setPdfFileName] = useState('');
-  const [pdfDocType, setPdfDocType] = useState<PdfInboundDocType>('DELIVERY_NOTE');
-  const [pdfMode, setPdfMode] = useState<PdfInboundMode>('OUTSTANDING_REMAINING');
-  const [pdfPoNumber, setPdfPoNumber] = useState('');
-  const [pdfBatchNumber, setPdfBatchNumber] = useState('');
-  const [pdfSupplierName, setPdfSupplierName] = useState('');
-  const [pdfCustomerName, setPdfCustomerName] = useState('BASKIT');
-  const [pdfDocDate, setPdfDocDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [pdfNotes, setPdfNotes] = useState('');
-  const [pdfDraftRows, setPdfDraftRows] = useState<PdfDraftRow[]>([]);
-  const [pdfRawLinesCache, setPdfRawLinesCache] = useState<string[]>([]);
-  const pdfFileInputRef = useRef<HTMLInputElement>(null);
-
-  // Legacy Excel / Text / Manual Import State
+  // Excel Import State
   const [executionMode, setExecutionMode] = useState<'INSTANT_PUTAWAY' | 'INBOUND_QUEUE'>('INBOUND_QUEUE');
   const [poNumber, setPoNumber] = useState(() => {
     const today = new Date();
@@ -406,11 +373,6 @@ export default function InboundManager({
   const [inputText, setInputText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedSku, setSelectedSku] = useState('');
-  const [manualQty, setManualQty] = useState('');
-  const [manualLoc, setManualLoc] = useState('');
-  const [manualExp, setManualExp] = useState('');
-  const [manualPc, setManualPc] = useState('');
   const [parsedRows, setParsedRows] = useState<ParsedInboundRow[]>([]);
 
   // Search & Filters for Putaway / History
@@ -608,161 +570,37 @@ export default function InboundManager({
   }, [inputText, defaultLocation, defaultExpDate, catalog, stock]);
 
   // =========================================================================
-  // ADMIN PDF SURAT JALAN PARSER & PUBLISHER
-  // =========================================================================
-  const hydratePdfDraftFromLines = (lines: string[], mode: PdfInboundMode, filename: string) => {
-    let result = parseInboundPdfLines(lines, catalog, mode);
-    if (result.items.length === 0 && mode === 'OUTSTANDING_REMAINING' && result.rawRows.length > 0) {
-      result = parseInboundPdfLines(lines, catalog, 'OUTSTANDING_LIST');
-    }
-    if (result.items.length === 0) {
-      alert(
-        'Tidak ada baris barang yang terdeteksi dari PDF ini. Pastikan PDF berupa teks digital (seperti Delivery Note Baskit atau GRN, bukan hasil foto scan).'
-      );
-      return;
-    }
-
-    setPdfFileName(filename);
-    setPdfDocType(result.docType);
-    setPdfPoNumber(result.poNumber || `DN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`);
-    setPdfBatchNumber(result.batchNumber || '');
-    setPdfSupplierName(result.supplierName || 'Supplier');
-    setPdfCustomerName(normalizeCustomerShortLabel(result.customerName || result.supplierName));
-    setPdfDocDate(dmyToDateInput(result.docDate) || new Date().toISOString().slice(0, 10));
-    setPdfNotes(
-      result.docType === 'DELIVERY_NOTE'
-        ? `Surat Jalan PDF: ${filename}${result.batchNumber ? ` · ${result.batchNumber}` : ''}`
-        : `Upload PDF GRN/Outstanding: ${filename}${result.grnNo ? ` · ${result.grnNo}` : ''}`
-    );
-
-    const rows: PdfDraftRow[] = result.items.map((item, idx) => ({
-      id: `pdf-row-${idx}-${crypto.randomUUID().slice(0, 8)}`,
-      brand: item.brand || (item.itemName.split(/\s+/)[0] || '').toUpperCase(),
-      skuId: item.skuId,
-      skuName: item.itemName,
-      barcode: item.barcode || '',
-      uom: item.uom || 'PCS',
-      listQty: item.qty,
-      matchedCatalog: item.matchedCatalog,
-    }));
-    setPdfDraftRows(rows);
-  };
-
-  const processSuratJalanPdfFile = async (file: File) => {
-    setPdfParsing(true);
-    try {
-      const pdfLines = await extractPdfLinesFromFile(file);
-      setPdfRawLinesCache(pdfLines);
-      hydratePdfDraftFromLines(pdfLines, pdfMode, file.name);
-    } catch (err) {
-      console.error('Error reading PDF:', err);
-      alert('Gagal membaca file PDF. Pastikan file tidak terenkripsi dan berupa PDF teks digital.');
-    } finally {
-      setPdfParsing(false);
-    }
-  };
-
-  const handlePublishSuratJalan = async () => {
-    if (!isAdmin) {
-      alert('Hanya Admin / Administrator yang dapat mengunggah Surat Jalan.');
-      return;
-    }
-    if (inboundLock.current) return;
-    const cleanPo = pdfPoNumber.trim();
-    if (!cleanPo) {
-      alert('Nomor DN / Purchase ID wajib diisi.');
-      return;
-    }
-    const validRows = pdfDraftRows.filter(r => r.skuName.trim() && Number.isSafeInteger(r.listQty) && r.listQty > 0);
-    if (validRows.length === 0) {
-      alert('Belum ada baris barang valid dari PDF Surat Jalan.');
-      return;
-    }
-
-    inboundLock.current = true;
-    try {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const operatorName = currentUser?.fullName || 'Admin WMS';
-      const newItems: InboundReceiptItem[] = validRows.map((row, idx) => {
-        const cleanSku = (row.skuId.trim() || fallbackSkuFromName(row.skuName)).toUpperCase();
-        return {
-          id: `INB-${crypto.randomUUID()}`,
-          poNumber: cleanPo,
-          supplierName: pdfSupplierName.trim() || 'Supplier',
-          customerName: pdfCustomerName.trim() || 'BASKIT',
-          skuId: cleanSku,
-          skuName: row.skuName.trim(),
-          brand: (row.brand || (row.skuName.split(/\s+/)[0] || '')).trim().toUpperCase(),
-          barcode: row.barcode.trim() || undefined,
-          uom: (row.uom || 'PCS').trim().toUpperCase(),
-          expiredDate: '',
-          expectedQty: row.listQty,
-          actualQty: 0,
-          acceptedQty: 0,
-          receivedQty: row.listQty,
-          damageQty: 0,
-          discrepancy: -row.listQty,
-          boxCount: 0,
-          boxNumber: '',
-          remarks: '',
-          targetLocation: '',
-          status: 'OUTSTANDING',
-          receivedDate: todayIso,
-          docDate: pdfDocDate || todayIso,
-          operator: operatorName,
-          notes: (pdfNotes || `Surat Jalan ${cleanPo}`).trim(),
-          batchNumber: pdfBatchNumber.trim() || null,
-          lineOrder: idx + 1,
-        };
-      });
-
-      await commitInbound(null, [], newItems);
-
-      const totalList = validRows.reduce((s, r) => s + r.listQty, 0);
-      setPdfDraftRows([]);
-      setPdfRawLinesCache([]);
-      setPdfFileName('');
-      setPdfPoNumber('');
-      setPdfBatchNumber('');
-      setIsModalOpen(false);
-      setFulfillmentStage('OUTSTANDING');
-      alert(
-        `✓ SURAT JALAN DITERBITKAN KE ANTREAN OPERATOR INBOUND\n\nDN / PO: ${cleanPo}\nCustomer: ${pdfCustomerName || 'BASKIT'}\nTotal Item: ${validRows.length} SKU (${formatNumber(totalList)} Pcs)\n\nOperator Inbound kini dapat membuka dokumen ini untuk cek fisik dan mengisi GRN.`
-      );
-    } catch (e: any) {
-      alert(e?.message || 'Gagal menerbitkan Surat Jalan. Pastikan migrasi SQL terbaru sudah diterapkan.');
-    } finally {
-      inboundLock.current = false;
-    }
-  };
-
-  // =========================================================================
-  // EXCEL / CSV / MANUAL HANDLERS (ADMIN)
+  // EXCEL IMPORT HANDLERS (ADMIN)
   // =========================================================================
   const handleDownloadTemplateExcel = () => {
+    // Column names match what processExcelFile reads. Only SKU ID (or Barcode) and Qty are required.
     const templateData = [
-      { Barcode: '8991234560001', 'SKU ID': 'SKU-001', Qty: 120, 'Kondisi Barang': 'Good', 'ED Barang': '15/08/2028', 'Kode Produksi': 'P2608A', 'Jumlah Box': 5 },
-      { Barcode: '8991234560002', 'SKU ID': 'SKU-002', Qty: 24, 'Kondisi Barang': 'Damage', 'ED Barang': '31/12/2027', 'Kode Produksi': '', 'Jumlah Box': 1 },
+      { 'No PO / Surat Jalan': 'PO-2026/001', Supplier: 'Supplier Contoh', Barcode: '8991234560001', 'SKU ID': 'SKU-001', 'Nama Barang': 'Barang Contoh 1', Qty: 120, 'Kondisi Barang': 'Good', 'ED Barang': '15/08/2028', 'Kode Produksi': 'P2608A', 'Jumlah Box': 5, 'Lokasi Rak': 'RAK-A01' },
+      { 'No PO / Surat Jalan': 'PO-2026/001', Supplier: 'Supplier Contoh', Barcode: '', 'SKU ID': 'SKU-002', 'Nama Barang': 'Barang Contoh 2', Qty: 24, 'Kondisi Barang': 'Damage', 'ED Barang': '31/12/2027', 'Kode Produksi': '', 'Jumlah Box': 1, 'Lokasi Rak': '' },
     ];
     const worksheet = XLSX.utils.json_to_sheet(templateData);
-    worksheet['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
+    worksheet['!cols'] = [{ wch: 22 }, { wch: 20 }, { wch: 18 }, { wch: 16 }, { wch: 30 }, { wch: 10 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 12 }, { wch: 14 }];
+    const guide = XLSX.utils.aoa_to_sheet([
+      ['Kolom', 'Wajib?', 'Keterangan'],
+      ['No PO / Surat Jalan', 'Opsional', 'Mengisi Nomor PO / DN di form bila masih kosong'],
+      ['Supplier', 'Opsional', 'Mengisi Supplier di form bila masih kosong'],
+      ['Barcode', 'Opsional', 'Dipakai mencari SKU bila kolom SKU ID kosong'],
+      ['SKU ID', 'Wajib*', '*Boleh kosong bila Barcode atau Nama Barang diisi'],
+      ['Nama Barang', 'Opsional', 'Untuk SKU baru yang belum ada di katalog'],
+      ['Qty', 'Wajib', 'Jumlah pcs, bilangan bulat > 0'],
+      ['Kondisi Barang', 'Opsional', 'Good atau Damage (Damage otomatis ke rak KARANTINA)'],
+      ['ED Barang', 'Opsional', 'DD/MM/YYYY. Kosong = Default Expired Date di form'],
+      ['Kode Produksi', 'Opsional', 'Kosongkan bila barang tidak punya kode produksi'],
+      ['Jumlah Box', 'Opsional', 'Jumlah box / karton'],
+      ['Lokasi Rak', 'Opsional', 'Kosong = Default Rak di form'],
+    ]);
+    guide['!cols'] = [{ wch: 22 }, { wch: 10 }, { wch: 60 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'TEMPLATE_INBOUND');
+    XLSX.utils.book_append_sheet(workbook, guide, 'PETUNJUK');
     XLSX.writeFile(workbook, 'Template_Inbound_Upload_OD.xlsx');
   };
 
-  const handleDownloadTemplateCsv = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      'No PO,Supplier,SKU ID,Nama Barang,Qty Diterima,Lokasi Target,Expired Date,Catatan,Kode Produksi\n' +
-      'PO-2026/09/001,Supplier Contoh,SKU-001,Barang Contoh 1,240,RAK-A01,15/08/2028,Penerimaan Inbound,P2608A\n';
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', 'Template_Import_Inbound_Massal.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
   const processExcelFile = (file: File) => {
     const reader = new FileReader();
@@ -857,36 +695,10 @@ export default function InboundManager({
   const handleExcelFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
-      setActiveImportTab('pdf');
-      void processSuratJalanPdfFile(file);
-    } else {
-      processExcelFile(file);
-    }
+    processExcelFile(file);
     if (event.target) event.target.value = '';
   };
 
-  const handleAddManualRow = () => {
-    if (!selectedSku || !manualQty) {
-      alert('Pilih SKU ID dan masukkan Jumlah.');
-      return;
-    }
-    const qtyNum = /^\d+$/.test(manualQty.trim()) ? Number(manualQty) : NaN;
-    if (!Number.isSafeInteger(qtyNum) || qtyNum <= 0) {
-      alert('Jumlah harus berupa bilangan bulat positif.');
-      return;
-    }
-    const loc = manualLoc.trim() ? manualLoc.trim().toUpperCase() : defaultLocation || 'RAK-A01';
-    const exp = manualExp.trim() ? normalizeDateToDmy(manualExp.trim()) : normalizeDateToDmy(defaultExpDate) || '31/12/2028';
-    const pc = normalizeProductionCode(manualPc);
-    const newLine = `${selectedSku}\t${qtyNum}\t${loc}\t${exp}${pc ? `\t${pc}` : ''}`;
-    setInputText(prev => (prev ? `${prev}\n${newLine}` : newLine));
-    setSelectedSku('');
-    setManualQty('');
-    setManualLoc('');
-    setManualExp('');
-    setManualPc('');
-  };
 
   const handleRemoveParsedRow = (index: number) => {
     const targetRow = parsedRows[index];
@@ -1991,7 +1803,6 @@ export default function InboundManager({
 
   const validRowsCount = parsedRows.filter(r => r.isValid).length;
   const validTotalPcs = parsedRows.filter(r => r.isValid).reduce((sum, r) => sum + r.qty, 0);
-  const pdfValidTotalPcs = pdfDraftRows.reduce((s, r) => s + (Number(r.listQty) || 0), 0);
 
   return (
     <div className="blues-inbound space-y-6">
@@ -2009,7 +1820,7 @@ export default function InboundManager({
             <p className="text-slate-400 text-xs md:text-sm mt-1 max-w-2xl leading-relaxed">
               {isOperatorInbound
                 ? 'Pilih Surat Jalan yang diunggah Admin, cek fisik per barang / per box, input GRN, cetak PDF GRN, dan lakukan Putaway ke rak.'
-                : 'Admin unggah PDF Surat Jalan (Delivery Note) → Operator Inbound cek fisik & isi GRN → Cetak PDF/Excel GRN → Putaway stok ke rak.'}
+                : 'Admin import Excel Surat Jalan / PO → Operator Inbound cek fisik & isi GRN → Cetak PDF/Excel GRN → Putaway stok ke rak.'}
             </p>
           </div>
 
@@ -2020,26 +1831,14 @@ export default function InboundManager({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveImportTab('pdf');
-                    setIsModalOpen(true);
-                  }}
-                  className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs md:text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center gap-2"
-                >
-                  <Upload className="w-4 h-4 stroke-[3]" />
-                  <span>Upload PDF Surat Jalan</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveImportTab('excel');
                     setExecutionMode('INBOUND_QUEUE');
                     setQcStatus('OUTSTANDING');
                     setIsModalOpen(true);
                   }}
-                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-2"
+                  className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs md:text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center gap-2"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Import Excel / Manual</span>
+                  <FileSpreadsheet className="w-4 h-4 stroke-[3]" />
+                  <span>Import Excel</span>
                 </button>
                 <button
                   type="button"
@@ -2143,20 +1942,21 @@ export default function InboundManager({
               <p className="text-sm font-bold text-slate-200">Belum ada Surat Jalan / ASN yang menunggu cek fisik</p>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
                 {isAdmin
-                  ? 'Unggah file PDF Surat Jalan (seperti Delivery Note Baskit) agar Operator Inbound bisa langsung mengecek fisik dan mengisi GRN.'
-                  : 'Tunggu Admin mengunggah PDF Surat Jalan (Delivery Note). Begitu diunggah, dokumen akan langsung muncul di sini secara realtime.'}
+                  ? 'Import file Excel Surat Jalan / PO agar Operator Inbound bisa langsung mengecek fisik dan mengisi GRN.'
+                  : 'Tunggu Admin meng-import Excel Surat Jalan / PO. Begitu di-import, dokumen akan langsung muncul di sini secara realtime.'}
               </p>
               {isAdmin && (
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveImportTab('pdf');
+                    setExecutionMode('INBOUND_QUEUE');
+                    setQcStatus('OUTSTANDING');
                     setIsModalOpen(true);
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
                 >
-                  <Upload className="w-4 h-4" />
-                  <span>+ Upload PDF Surat Jalan</span>
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>+ Import Excel</span>
                 </button>
               )}
             </div>
@@ -2330,7 +2130,7 @@ export default function InboundManager({
       )}
 
       {/* =================================================================== */}
-      {/* STAGE 2: FORM CEK FISIK & INPUT GRN (PT. TIRTA KUMALA SARI FORMAT)  */}
+      {/* STAGE 2: FORM CEK FISIK & INPUT GRN                                 */}
       {/* =================================================================== */}
       {fulfillmentStage === 'RECEIVING' && (
         <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
@@ -2376,7 +2176,7 @@ export default function InboundManager({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-300">
-                      Header Dokumen GRN (PT. TIRTA KUMALA SARI)
+                      Header Dokumen GRN
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
@@ -3697,7 +3497,7 @@ export default function InboundManager({
       )}
 
       {/* =================================================================== */}
-      {/* ADMIN MODAL: UPLOAD PDF SURAT JALAN + EXCEL / TEXT / MANUAL         */}
+      {/* ADMIN MODAL: IMPORT EXCEL                                           */}
       {/* =================================================================== */}
       {isAdmin && isModalOpen && (
         <ModalFrame titleId="inbound-import-title" onClose={() => setIsModalOpen(false)} className="blues-inbound-dialog">
@@ -3708,15 +3508,13 @@ export default function InboundManager({
               </div>
               <div>
                 <h3 id="inbound-import-title" className="text-base font-semibold text-slate-100 flex flex-wrap items-center gap-2">
-                  <span>{activeImportTab === 'pdf' ? 'Upload PDF Surat Jalan (Delivery Note)' : 'Impor Inbound Massal'}</span>
+                  <span>Import Excel Inbound</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     Khusus Admin
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {activeImportTab === 'pdf'
-                    ? 'Unggah PDF Surat Jalan (mis. Baskit Delivery Note) → otomatis masuk antrean cek fisik Operator Inbound.'
-                    : 'Unggah Excel/CSV, paste teks SKU, atau input manual dari katalog.'}
+                  Unggah file Excel sesuai template. Unduh template bila belum punya.
                 </p>
               </div>
             </div>
@@ -3732,382 +3530,21 @@ export default function InboundManager({
           </div>
 
           <div className="blues-inbound-modal-body space-y-4">
-            {/* Mode Switcher Tabs */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveImportTab('pdf')}
-                  className={`px-3 py-1.5 text-xs font-black rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${
-                    activeImportTab === 'pdf'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200 bg-slate-900'
-                  }`}
-                >
-                  <FileCheck2 className="w-3.5 h-3.5" />
-                  <span>PDF Surat Jalan (DN)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveImportTab('excel')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${
-                    activeImportTab === 'excel'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Excel / CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveImportTab('text')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${
-                    activeImportTab === 'text'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Copy-Paste Teks</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveImportTab('manual')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${
-                    activeImportTab === 'manual'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Manual Katalog</span>
-                </button>
-              </div>
-              {activeImportTab !== 'pdf' && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleDownloadTemplateExcel}
-                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] rounded-lg border border-amber-500/30 cursor-pointer"
-                  >
-                    Template .xlsx
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadTemplateCsv}
-                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px] rounded-lg border border-slate-700 cursor-pointer"
-                  >
-                    Template .csv
-                  </button>
-                </div>
-              )}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Import Excel (.xlsx / .xls)</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleDownloadTemplateExcel}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[11px] rounded-lg border border-amber-500/30 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Template Excel</span>
+              </button>
             </div>
 
-            {/* TAB 1: DEDICATED PDF SURAT JALAN UPLOAD */}
-            {activeImportTab === 'pdf' && (
-              <div className="space-y-4">
-                <input
-                  type="file"
-                  ref={pdfFileInputRef}
-                  accept=".pdf,application/pdf"
-                  className="hidden"
-                  onChange={e => {
-                    const f = e.target.files?.[0];
-                    if (f) void processSuratJalanPdfFile(f);
-                    if (e.target) e.target.value = '';
-                  }}
-                />
-                <div
-                  onDragOver={e => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={e => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                    const f = e.dataTransfer.files?.[0];
-                    if (f) void processSuratJalanPdfFile(f);
-                  }}
-                  onClick={() => !pdfParsing && pdfFileInputRef.current?.click()}
-                  className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
-                    isDragging
-                      ? 'border-emerald-400 bg-emerald-500/10'
-                      : 'border-slate-700 hover:border-emerald-500/60 bg-slate-950/60'
-                  }`}
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-2.5">
-                    <Upload className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-sm font-bold text-slate-100">
-                    {pdfParsing
-                      ? 'Membaca isi PDF Surat Jalan...'
-                      : pdfFileName
-                        ? `File dimuat: ${pdfFileName} (Klik untuk ganti PDF)`
-                        : 'Klik atau Tarik (Drag & Drop) File PDF Surat Jalan ke Sini'}
-                  </h4>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Mendukung PDF <strong className="text-emerald-400">Delivery Note / Surat Jalan</strong> (seperti Baskit) maupun PDF GRN Outstanding.
-                  </p>
-                </div>
-
-                {pdfDocType === 'GRN' && pdfRawLinesCache.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
-                    <span className="font-semibold text-slate-300">Terdeteksi format PDF GRN — Pilih sumber Qty:</span>
-                    <select
-                      aria-label="Mode baca PDF GRN"
-                      value={pdfMode}
-                      onChange={e => {
-                        const nextMode = e.target.value as PdfInboundMode;
-                        setPdfMode(nextMode);
-                        hydratePdfDraftFromLines(pdfRawLinesCache, nextMode, pdfFileName);
-                      }}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-emerald-300"
-                    >
-                      <option value="OUTSTANDING_REMAINING">Sisa Belum Diterima (Discrepancy)</option>
-                      <option value="OUTSTANDING_LIST">Semua List Quantity</option>
-                      <option value="GRN_ACTUAL">GRN Aktual (Accepted + Damage)</option>
-                    </select>
-                  </div>
-                )}
-
-                {pdfDraftRows.length > 0 && (
-                  <>
-                    {/* Editable Surat Jalan Metadata */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">DN Number / Purchase ID *</label>
-                        <input
-                          type="text"
-                          value={pdfPoNumber}
-                          onChange={e => setPdfPoNumber(e.target.value)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-mono font-bold text-sky-300"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Customer (Pembeli)</label>
-                        <input
-                          type="text"
-                          value={pdfCustomerName}
-                          onChange={e => setPdfCustomerName(e.target.value)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Supplier (Penjual)</label>
-                        <input
-                          type="text"
-                          value={pdfSupplierName}
-                          onChange={e => setPdfSupplierName(e.target.value)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Batch / Ref</label>
-                        <input
-                          type="text"
-                          value={pdfBatchNumber}
-                          onChange={e => setPdfBatchNumber(e.target.value)}
-                          placeholder="BPC-Batch264"
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-mono text-slate-200"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Tgl Dokumen</label>
-                        <input
-                          type="date"
-                          value={pdfDocDate}
-                          onChange={e => setPdfDocDate(e.target.value)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-mono text-slate-200"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Editable Surat Jalan Items Preview */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold text-slate-200 flex items-center gap-2 uppercase tracking-wider">
-                          <Layers className="w-4 h-4 text-emerald-400" />
-                          <span>Daftar Barang dari Surat Jalan ({pdfDraftRows.length} SKU)</span>
-                        </h4>
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 font-mono font-bold text-xs border border-emerald-500/20">
-                          Total List Qty: {formatNumber(pdfValidTotalPcs)} Pcs
-                        </span>
-                      </div>
-
-                      <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200 space-y-1">
-                        <div>
-                          Admin cukup memastikan <strong>SKU / Nama Barang &amp; List Qty</strong> sesuai Surat Jalan. <strong>Barcode Fisik, Expired Date (ED), dan Lokasi Rak</strong> akan diisi oleh <strong>Operator Inbound</strong> saat cek fisik GRN.
-                        </div>
-                        {pdfDraftRows.some(r => !r.matchedCatalog) && (
-                          <div className="text-amber-300 font-semibold">
-                            ⚠ Ada {pdfDraftRows.filter(r => !r.matchedCatalog).length} item belum cocok otomatis di Katalog — pilih <strong>Cocokkan Katalog</strong> jika barang sudah ada, atau edit <strong>Kode SKU baru</strong> (otomatis masuk Katalog saat dikirim; barcode bisa dilengkapi Operator Inbound).
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="border border-slate-800 rounded-xl overflow-x-auto bg-slate-950 max-h-72 overflow-y-auto">
-                        <table className="w-full text-left text-xs min-w-[700px]">
-                          <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase border-b border-slate-800 sticky top-0">
-                            <tr>
-                              <th className="p-2.5 w-8">#</th>
-                              <th className="p-2.5 w-28">Brand</th>
-                              <th className="p-2.5">SKU / Nama Barang &amp; Mapping Katalog</th>
-                              <th className="p-2.5 w-24 text-center">UOM</th>
-                              <th className="p-2.5 w-24 text-right">List Qty</th>
-                              <th className="p-2.5 w-10 text-right"></th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/60 text-slate-200">
-                            {pdfDraftRows.map((row, idx) => (
-                              <tr key={row.id} className={row.matchedCatalog ? 'hover:bg-slate-900/50' : 'bg-amber-950/15 hover:bg-amber-950/25'}>
-                                <td className="p-2 font-mono text-slate-500 align-top pt-3">{idx + 1}</td>
-                                <td className="p-2 align-top">
-                                  <input
-                                    type="text"
-                                    value={row.brand}
-                                    onChange={e =>
-                                      setPdfDraftRows(prev =>
-                                        prev.map(r => (r.id === row.id ? { ...r, brand: e.target.value.toUpperCase() } : r))
-                                      )
-                                    }
-                                    className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-bold uppercase"
-                                  />
-                                </td>
-                                <td className="p-2 space-y-1.5 align-top">
-                                  <input
-                                    type="text"
-                                    value={row.skuName}
-                                    onChange={e =>
-                                      setPdfDraftRows(prev =>
-                                        prev.map(r => (r.id === row.id ? { ...r, skuName: e.target.value } : r))
-                                      )
-                                    }
-                                    className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-100"
-                                  />
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <input
-                                      type="text"
-                                      aria-label={`Kode SKU baris ${idx + 1}`}
-                                      value={row.skuId}
-                                      onChange={e => {
-                                        const nextSku = e.target.value.toUpperCase().replace(/\s+/g, '');
-                                        const cat = catalogBySkuMap.get(nextSku);
-                                        setPdfDraftRows(prev =>
-                                          prev.map(r =>
-                                            r.id === row.id
-                                              ? {
-                                                  ...r,
-                                                  skuId: nextSku,
-                                                  barcode: cat?.barcode || r.barcode,
-                                                  brand: cat?.brand ? cat.brand.toUpperCase() : r.brand,
-                                                  matchedCatalog: Boolean(cat),
-                                                }
-                                              : r
-                                          )
-                                        );
-                                      }}
-                                      placeholder="Kode SKU"
-                                      className="w-40 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-mono font-bold text-emerald-400 uppercase"
-                                    />
-                                    <select
-                                      aria-label={`Cocokkan SKU Katalog baris ${idx + 1}`}
-                                      value={row.matchedCatalog ? row.skuId : ''}
-                                      onChange={e => {
-                                        const pickedSku = e.target.value;
-                                        if (!pickedSku) return;
-                                        const cat = catalogBySkuMap.get(pickedSku.toUpperCase());
-                                        if (!cat) return;
-                                        setPdfDraftRows(prev =>
-                                          prev.map(r =>
-                                            r.id === row.id
-                                              ? {
-                                                  ...r,
-                                                  skuId: cat.skuId.toUpperCase(),
-                                                  brand: (cat.brand || r.brand).toUpperCase(),
-                                                  barcode: cat.barcode || '',
-                                                  matchedCatalog: true,
-                                                }
-                                              : r
-                                          )
-                                        );
-                                      }}
-                                      className="max-w-[210px] rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300"
-                                    >
-                                      <option value="">{row.matchedCatalog ? 'Ganti SKU Katalog...' : '↳ Cocokkan ke Katalog...'}</option>
-                                      {catalog.map(c => (
-                                        <option key={c.id} value={c.skuId}>
-                                          {c.skuId} — {c.skuName}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    {row.matchedCatalog ? (
-                                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">
-                                        COCOK KATALOG
-                                      </span>
-                                    ) : (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-bold">
-                                        SKU BARU · BARCODE DIISI OPERATOR
-                                      </span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="p-2 align-top">
-                                  <select
-                                    value={row.uom}
-                                    onChange={e =>
-                                      setPdfDraftRows(prev =>
-                                        prev.map(r => (r.id === row.id ? { ...r, uom: e.target.value } : r))
-                                      )
-                                    }
-                                    className="w-full min-w-[74px] rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-mono"
-                                  >
-                                    {GRN_UOM_OPTIONS.map(u => (
-                                      <option key={u} value={u}>
-                                        {u}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="p-2 align-top">
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={String(row.listQty)}
-                                    onFocus={e => e.currentTarget.select()}
-                                    onChange={e =>
-                                      setPdfDraftRows(prev =>
-                                        prev.map(r =>
-                                          r.id === row.id ? { ...r, listQty: parseWholeNumberInput(e.target.value) } : r
-                                        )
-                                      )
-                                    }
-                                    className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-right font-mono font-bold text-emerald-300"
-                                  />
-                                </td>
-                                <td className="p-2 text-right align-top">
-                                  <button
-                                    type="button"
-                                    onClick={() => setPdfDraftRows(prev => prev.filter(r => r.id !== row.id))}
-                                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* TABS 2-4: EXCEL / TEXT / MANUAL */}
-            {activeImportTab !== 'pdf' && (
               <>
                 <div className="blues-inbound-details">
                   <div>
@@ -4195,9 +3632,8 @@ export default function InboundManager({
                   </div>
                 </fieldset>
 
-                {activeImportTab === 'excel' && (
-                  <div>
-                    <input type="file" ref={fileInputRef} onChange={handleExcelFileUpload} accept=".xlsx,.xls,.csv,.pdf" className="hidden" />
+                <div>
+                    <input type="file" ref={fileInputRef} onChange={handleExcelFileUpload} accept=".xlsx,.xls,.csv" className="hidden" />
                     <div
                       onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
                       onDragLeave={() => setIsDragging(false)}
@@ -4206,12 +3642,7 @@ export default function InboundManager({
                         setIsDragging(false);
                         const f = e.dataTransfer.files?.[0];
                         if (!f) return;
-                        if (f.name.toLowerCase().endsWith('.pdf')) {
-                          setActiveImportTab('pdf');
-                          void processSuratJalanPdfFile(f);
-                        } else {
-                          processExcelFile(f);
-                        }
+                        processExcelFile(f);
                       }}
                       onClick={() => fileInputRef.current?.click()}
                       className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
@@ -4219,81 +3650,16 @@ export default function InboundManager({
                       }`}
                     >
                       <Upload className="w-6 h-6 text-emerald-400 mx-auto mb-2" />
-                      <h4 className="text-sm font-bold text-slate-200">Klik atau Tarik File Excel (.xlsx, .xls) / .csv</h4>
+                      <h4 className="text-sm font-bold text-slate-200">Klik atau Tarik File Excel (.xlsx, .xls)</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">Kolom wajib: SKU ID (atau Barcode) dan Qty. Kolom lain opsional, lihat sheet PETUNJUK di template.</p>
                     </div>
                   </div>
-                )}
 
-                {activeImportTab === 'text' && (
-                  <textarea
-                    rows={5}
-                    value={inputText}
-                    onChange={e => setInputText(e.target.value)}
-                    placeholder={`SKU-001\t240\tRAK-A01\t15/08/2028\tKODE-PRODUKSI (opsional)`}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono"
-                  />
-                )}
-
-                {activeImportTab === 'manual' && (
-                  <div className="bg-slate-950/80 border border-slate-800 p-3.5 rounded-xl space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-                      <div className="md:col-span-2">
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Pilih SKU dari Katalog</label>
-                        <select
-                          value={selectedSku}
-                          onChange={e => setSelectedSku(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono"
-                        >
-                          <option value="">-- Pilih Kode SKU --</option>
-                          {catalog.map(c => (
-                            <option key={c.id} value={c.skuId}>
-                              {c.skuId} - {c.skuName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Qty (Pcs)</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={manualQty}
-                          onChange={e => setManualQty(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Rak Target</label>
-                        <input
-                          type="text"
-                          placeholder={defaultLocation}
-                          value={manualLoc}
-                          onChange={e => setManualLoc(e.target.value.toUpperCase())}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono uppercase"
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-[11px] font-bold text-slate-400 mb-1">Kode Produksi (opsional)</label>
-                        <input
-                          type="text"
-                          maxLength={64}
-                          placeholder="Kosongkan bila tidak ada"
-                          value={manualPc}
-                          onChange={e => setManualPc(e.target.value.toUpperCase())}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono uppercase"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleAddManualRow}
-                        className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                      >
-                        <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Tambah Ke Daftar</span>
-                      </button>
-                    </div>
+                {parsedRows.length > 0 && (
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => setInputText('')} className="px-2.5 py-1 text-[11px] font-bold text-rose-300 bg-slate-900 hover:bg-slate-800 border border-rose-500/30 rounded-lg cursor-pointer">
+                      Kosongkan daftar
+                    </button>
                   </div>
                 )}
 
@@ -4341,36 +3707,9 @@ export default function InboundManager({
                   </div>
                 )}
               </>
-            )}
           </div>
 
           <div className="blues-inbound-modal-footer">
-            {activeImportTab === 'pdf' ? (
-              <>
-                <div className="text-xs text-slate-400">
-                  Siap Diterbitkan: <strong className="text-emerald-400 font-mono">{pdfDraftRows.length} SKU</strong> (
-                  {formatNumber(pdfValidTotalPcs)} Pcs)
-                </div>
-                <div className="flex items-center gap-2 justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-xl cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pdfDraftRows.length === 0}
-                    onClick={() => void handlePublishSuratJalan()}
-                    className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/20 inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Kirim Surat Jalan ke Operator Inbound ({pdfDraftRows.length} SKU)</span>
-                  </button>
-                </div>
-              </>
-            ) : (
               <>
                 <div className="text-xs text-slate-400">
                   Siap Diproses: <strong className="text-emerald-400 font-mono">{validRowsCount} SKU</strong> ({formatNumber(validTotalPcs)} Pcs)
@@ -4397,7 +3736,6 @@ export default function InboundManager({
                   </button>
                 </div>
               </>
-            )}
           </div>
         </ModalFrame>
       )}
