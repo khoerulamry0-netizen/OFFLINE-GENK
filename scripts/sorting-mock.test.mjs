@@ -1,3 +1,4 @@
+import { componentSource } from './component-source.mjs';
 import { selectSortLoadCandidates } from '../src/utils/orderSorting.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -119,7 +120,7 @@ test('completed batch stays excluded on reload and refresh; retry only replays t
   assert.deepEqual(snapshot.map(row => row.sortingState), ['finished', 'finished', 'finished']);
   const pendingOrders = selectSortingOrders(snapshot, null);
   assert.equal(pendingOrders.length, 0, 'completed batch cannot be loaded as pending');
-  const source = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+  const source = componentSource('MabangWmsOutbound');
   const tree = ts.createSourceFile('MabangWmsOutbound.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let handler;
   const visit = node => {

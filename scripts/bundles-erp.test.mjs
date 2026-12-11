@@ -1,3 +1,4 @@
+import { componentSource } from './component-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -72,7 +73,7 @@ test('expandBundleRows keeps import row fields on each component', () => {
 });
 
 test('order entry and Excel import expand bundles before allocation and keep the tag', () => {
-  const bulk = readFileSync('src/components/BulkOutbound.tsx', 'utf8');
+  const bulk = componentSource('BulkOutbound');
   const parseStart = bulk.indexOf('const handleParseDataDirect');
   const expandAt = bulk.indexOf('expandBundleLine(bundleSku', parseStart);
   const allocateAt = bulk.indexOf('allocateStockWithEdRule(matches', parseStart);

@@ -1,10 +1,11 @@
+import { componentSource } from './component-source.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const manager=readFileSync(new URL('../src/components/ReturnManager.tsx',import.meta.url),'utf8');
 const shell=readFileSync(new URL('../src/components/AppShell.tsx',import.meta.url),'utf8');
-const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+const app=componentSource('App');
 const client=readFileSync(new URL('../src/supabase.ts',import.meta.url),'utf8');
 const migration=readFileSync(new URL('../supabase/migrations/20261113020500_return_qc_workflow.sql',import.meta.url),'utf8');
 

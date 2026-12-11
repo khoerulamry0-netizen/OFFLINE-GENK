@@ -1,3 +1,4 @@
+import { componentSource } from './component-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -15,11 +16,11 @@ import {
 } from '../src/utils/orderType.ts';
 
 const shell = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const app = componentSource('App');
 const outboundManager = readFileSync(new URL('../src/components/OutboundManager.tsx', import.meta.url), 'utf8');
 const courierManifest = readFileSync(new URL('../src/components/CourierManifestManager.tsx', import.meta.url), 'utf8');
-const bulkOutbound = readFileSync(new URL('../src/components/BulkOutbound.tsx', import.meta.url), 'utf8');
-const mabangOutbound = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+const bulkOutbound = componentSource('BulkOutbound');
+const mabangOutbound = componentSource('MabangWmsOutbound');
 const migration = readFileSync(
   new URL('../supabase/migrations/20261116000000_b2b_online_hybrid_shipping.sql', import.meta.url),
   'utf8'

@@ -1,3 +1,4 @@
+import { componentSource } from './component-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -161,7 +162,7 @@ test('inter-tab lock refusal prevents session and scan calls', async () => {
 });
 
 test('sorting component handlers call the server controller and never legacy completion', () => {
-  const source = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+  const source = componentSource('MabangWmsOutbound');
   const tree = ts.createSourceFile('component.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = new Map();
   const visit = node => {
@@ -178,7 +179,7 @@ test('sorting component handlers call the server controller and never legacy com
 });
 
 test('real sorting scan handler awaits RPC progress and blocks double submit and disabled flag', async () => {
-  const source = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+  const source = componentSource('MabangWmsOutbound');
   const tree = ts.createSourceFile('component.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let initializer;
   const visit = node => {
@@ -222,7 +223,7 @@ test('real sorting scan handler awaits RPC progress and blocks double submit and
 });
 
 test('real sorting finish handler requires finished server status and keeps task on failure', async () => {
-  const source = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+  const source = componentSource('MabangWmsOutbound');
   const tree = ts.createSourceFile('component.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let initializer;
   const visit = node => {

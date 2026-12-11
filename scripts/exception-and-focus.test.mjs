@@ -1,3 +1,4 @@
+import { componentSource } from './component-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -191,8 +192,8 @@ test('buildBranchExceptionReport aggregates open issues, stale orders, damaged s
 });
 
 test('UI components wire Mode Fokus toggle, Lapor Kendala, and Laporan Exception tab', () => {
-  const mabang = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
-  const bulk = readFileSync(new URL('../src/components/BulkOutbound.tsx', import.meta.url), 'utf8');
+  const mabang = componentSource('MabangWmsOutbound');
+  const bulk = componentSource('BulkOutbound');
   const consoleSrc = readFileSync(new URL('../src/components/ActivityConsole.tsx', import.meta.url), 'utf8');
 
   assert.match(mabang, /Mode Fokus/);

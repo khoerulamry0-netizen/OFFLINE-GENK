@@ -48,6 +48,9 @@ import BasketLabelGeneratorModal from './BasketLabelGeneratorModal';
 import MasterBasketMonitorModal from './MasterBasketMonitorModal';
 import OrderIssueModal from './OrderIssueModal';
 import ShippingReceiptModal, { type ShippingOrderData } from './ShippingReceiptModal';
+import MabangDeliveryScreen from './MabangDeliveryScreen';
+import MabangSortingScreen from './MabangSortingScreen';
+import MabangDistributionScreen from './MabangDistributionScreen';
 
 interface MabangWmsOutboundProps {
   onCompleteSorting?: (tasks:SortingTask[])=>Promise<boolean>;
@@ -72,6 +75,47 @@ interface MabangWmsOutboundProps {
   requestedScreen?: MabangScreen;
   onScreenChange?: (screen: MabangScreen) => void;
   requireExplicitOnlineType?: boolean;
+}
+
+/** One pending order as grouped for distribution, sorting and packing. */
+export interface PendingOrderGroup {
+  referenceNumber: string;
+  orderNumber?: string;
+  orderId?: string;
+  noPo?: string;
+  customerName?: string;
+  customerPhone?: string;
+  batchNumber?: string;
+  customerAddress?: string;
+  basketNumber?: string;
+  masterBasketNumber?: string;
+  timestamp: string;
+  items: OutboundItem[];
+  totalQty: number;
+  isPicked: boolean;
+  isSorted: boolean;
+  sortedBy?: string;
+  sortedAt?: string;
+  pickingBy?: string;
+  pickingStartedAt?: string;
+  packingBy?: string;
+  packingStartedAt?: string;
+  createdBy?: string;
+  pickedBy?: string;
+  packedBy?: string;
+  notes?: string;
+  courier?: string;
+  shopName?: string;
+}
+
+/** 20 basket slots: each order mapped to basket slot 1..20 during sorting. */
+export interface SortBasketSlot {
+  slotNumber: number; // 1 to 20
+  basketCode: string; // e.g. A1-A20, RR1-RR20 or custom
+  isBasketBound: boolean; // sorter has scanned/entered the basket
+  order: PendingOrderGroup;
+  itemsDecomposed: { [itemId: string]: number };
+  isComplete: boolean;
 }
 
 export type MabangScreen = 'distribution' | 'sorting' | 'delivery';
@@ -210,35 +254,7 @@ export default function MabangWmsOutbound({
 
   // Group pending orders
   const pendingOrders = useMemo(() => {
-    const groups: { [ref: string]: {
-      referenceNumber: string;
-      orderNumber?: string;
-      orderId?: string;
-      noPo?: string;
-      customerName?: string;
-      customerPhone?: string;
-      batchNumber?: string;
-      customerAddress?: string;
-      basketNumber?: string;
-      masterBasketNumber?: string;
-      timestamp: string;
-      items: OutboundItem[];
-      totalQty: number;
-      isPicked: boolean;
-      isSorted: boolean;
-      sortedBy?: string;
-      sortedAt?: string;
-      pickingBy?: string;
-      pickingStartedAt?: string;
-      packingBy?: string;
-      packingStartedAt?: string;
-      createdBy?: string;
-      pickedBy?: string;
-      packedBy?: string;
-      notes?: string;
-      courier?: string;
-      shopName?: string;
-    }} = {};
+    const groups: { [ref: string]: PendingOrderGroup } = {};
 
     (orderHistory || []).forEach(item => {
       if (item.status === 'Pending') {
@@ -870,15 +886,6 @@ export default function MabangWmsOutbound({
   const [sortBasketInputManual, setSortBasketInputManual] = useState<string>('');
   const useBaselineSort = DEV_BASELINE_SORTING || !SERVER_SCAN_ENABLED;
   
-  // 20 Basket Slots: Mapping each order to basket slot 1 s/d 20
-  interface SortBasketSlot {
-    slotNumber: number; // 1 to 20
-    basketCode: string; // misal A1-A20, RR1-RR20, atau custom
-    isBasketBound: boolean; // flag apakah sorter sudah input/scan basketnya
-    order: typeof pendingOrders[0];
-    itemsDecomposed: { [itemId: string]: number };
-    isComplete: boolean;
-  }
   const sortSaveBusy=useRef(false);
   const [savingSort,setSavingSort]=useState(false);
   const [sortSlots, setSortSlots] = useState<SortBasketSlot[]>([]);
@@ -2592,1984 +2599,149 @@ export default function MabangWmsOutbound({
       {/* SCREEN 1: M DISTRIBUTION UI                                               */}
       {/* ========================================================================= */}
       {currentScreen === 'distribution' && (
-        <div className="space-y-3">
-
-          {/* Action & Filter Bar */}
-          <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-1.5 text-xs text-slate-700 font-medium cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={distPrioritize}
-                onChange={e => setDistPrioritize(e.target.checked)}
-                className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
-              />
-              <span>Prioritaskan pengiriman</span>
-            </label>
-
-            {/* Courier dropdown */}
-            <div className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300">Ekspedisi</span>
-              <select
-                value={distShipVia}
-                onChange={e => setDistShipVia(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white outline-none cursor-pointer"
-              >
-                <option value="ALL">Semua Ekspedisi ({unpickedOrders.length} item)</option>
-                <option value="J&T Express">J&T Express</option>
-                <option value="Shopee Xpress">Shopee Xpress</option>
-                <option value="SiCepat">SiCepat</option>
-                <option value="JNE">JNE</option>
-                <option value="Ninja Xpress">Ninja Xpress</option>
-              </select>
-            </div>
-
-            {/* Get Task Button */}
-            <button
-              onClick={() => handleGetTask()}
-              className="px-4 py-1.5 text-xs font-bold text-white bg-[#1890FF] hover:bg-sky-600 rounded-md flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Ambil tugas</span>
-            </button>
-
-            {/* Scan / Input Kode produk */}
-            <form onSubmit={handleDistScanProduct} className="wms-scan-field flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300">Kode produk</span>
-              <input
-                type="text"
-                placeholder="Pindai barcode produk..."
-                value={distProductInput}
-                onChange={e => setDistProductInput(e.target.value)}
-                className="px-2.5 py-1.5 text-xs outline-none w-40 sm:w-48 text-slate-800"
-              />
-            </form>
-
-            {/* Bind basket input - Isi manual sesuai kode keranjang fisik masing-masing */}
-            <form 
-              onSubmit={handleBindBasket} 
-              className={`flex items-center text-xs border rounded-md overflow-hidden bg-white transition-all ${
-                typedBasketConflict
-                  ? 'border-rose-500 ring-2 ring-rose-300 shadow-md'
-                  : distActiveBatchOrders.length > 0 && !distBoundBasket 
-                  ? 'border-amber-500 ring-2 ring-amber-300 shadow-md animate-pulse' 
-                  : 'border-slate-300'
-              }`}
-            >
-              <span className={`px-2.5 py-1.5 font-bold border-r ${
-                typedBasketConflict
-                  ? 'bg-rose-100 text-rose-900 border-rose-300'
-                  : distActiveBatchOrders.length > 0 && !distBoundBasket 
-                  ? 'bg-amber-100 text-amber-900 border-amber-300' 
-                  : 'bg-slate-100 text-slate-600 border-slate-300'
-              }`}>
-                Kode Keranjang
-              </span>
-              <input
-                ref={distBasketInputRef} data-wms-scan="submit"
-                type="text"
-                placeholder={distActiveBatchOrders.length > 0 && !distBoundBasket ? "Ketik/scan kode keranjang..." : "Kode keranjang..."}
-                value={distBasketInput}
-                onChange={e => setDistBasketInput(e.target.value)}
-                className="px-2.5 py-1.5 text-xs outline-none w-36 sm:w-44 text-slate-900 font-bold font-mono focus:ring-1 focus:ring-amber-500"
-              />
-              <button
-                type="submit"
-                disabled={isBindingBasket || Boolean(typedBasketConflict)}
-                className={`px-3 py-1.5 font-black border-l cursor-pointer transition-all ${
-                  typedBasketConflict
-                    ? 'bg-rose-600 text-white border-rose-700 cursor-not-allowed'
-                    : distActiveBatchOrders.length > 0 && !distBoundBasket
-                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-400'
-                    : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border-slate-300'
-                }`}
-              >
-                {isBindingBasket ? 'Menyimpan…' : typedBasketConflict ? 'Sedang Dipakai' : 'Ikat'}
-              </button>
-            </form>
-
-            {/* Warning badge jika keranjang yang diketik sedang aktif dipakai */}
-            {typedBasketConflict && (
-              <div className="wms-inline-danger-banner flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 border border-rose-300 rounded-md text-[11px] font-bold text-rose-700 animate-pulse">
-                <span>⚠️ Keranjang "{typedBasketConflict.basket}" sedang aktif dipakai ({typedBasketConflict.count} Order {typedBasketConflict.isPicked ? 'di Sortir/Packing' : 'di Picking'}). Gunakan keranjang lain!</span>
-              </div>
-            )}
-
-            {/* Notification alert (DIPERBESAR JIKA ERROR KARENA TANPA SPEAKER) */}
-            {distNotification && (
-              distNotification.type === 'error' ? (
-                <div
-                  role="alert"
-                  className="wms-scan-error-alert w-full bg-rose-600 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 text-white border-4 border-rose-950 rounded-xl p-3.5 sm:p-4 shadow-2xl animate-bounce flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="wms-scan-error-badge w-10 h-10 rounded-full bg-white text-rose-600 flex items-center justify-center font-black text-xl shrink-0 shadow-lg ring-4 ring-rose-300">
-                      ✕
-                    </div>
-                    <div>
-                      <div className="wms-scan-error-title text-[11px] font-black uppercase tracking-wider text-rose-100 flex items-center gap-1.5">
-                        <span className="wms-scan-error-dot w-2 h-2 rounded-full bg-white animate-ping"></span>
-                        PERINGATAN SALAH SCAN PICKING (CEK VISUAL):
-                      </div>
-                      <div className="wms-scan-error-message text-sm sm:text-base md:text-lg font-black text-white leading-tight drop-shadow-sm mt-0.5">
-                        {distNotification.message}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDistNotification(null)}
-                    className="wms-scan-error-close px-3 py-1.5 bg-black/40 hover:bg-black/60 text-white font-bold rounded-lg text-xs cursor-pointer shrink-0 transition-colors border border-white/20"
-                    title="Tutup Peringatan"
-                  >
-                    TUTUP (✕)
-                  </button>
-                </div>
-              ) : (
-                <div
-                  className={`wms-scan-status-banner w-full text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-lg flex items-center justify-between shadow-sm ${
-                    distNotification.type === 'success'
-                      ? 'is-success bg-emerald-500 text-white border-2 border-emerald-600'
-                      : 'is-info bg-blue-600 text-white border-2 border-blue-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{distNotification.type === 'success' ? '✓' : 'ℹ'}</span>
-                    <span>{distNotification.message}</span>
-                  </div>
-                  <button type="button" onClick={() => setDistNotification(null)} className="text-white hover:text-slate-200 cursor-pointer p-1">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )
-            )}
-          </div>
-
-          {/* Currently Counter & Bound Basket Header */}
-          <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-base sm:text-lg font-black text-slate-800">
-                Baris lokasi: <span className="text-sky-600">{distActiveBatchOrders.length > 0 ? (distHideCompleted && distTotalPickedQty < distTotalConsolidatedQty ? distDisplayItems.length : distConsolidatedItems.length) : distTotalSkus}</span> · Belum diambil: <span className="text-sky-600">{distActiveBatchOrders.length > 0 ? (distTotalConsolidatedQty - distTotalPickedQty) : distTotalNeedPick}</span> pcs
-              </span>
-
-              {distActiveBatchOrders.length > 0 && (
-                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-xs font-bold">
-                  Batch: {distActiveBatchOrders.length} nomor order
-                </span>
-              )}
-
-              {/* Toggle Sembunyikan Item Lengkap */}
-              {distActiveBatchOrders.length > 0 && (
-                <label className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-amber-50 border border-amber-200 px-2 py-1 rounded-md cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={distHideCompleted}
-                    onChange={e => setDistHideCompleted(e.target.checked)}
-                    className="w-3.5 h-3.5 text-amber-600 rounded border-amber-300"
-                  />
-                  <span>Hilangkan dari daftar jika sudah lengkap</span>
-                </label>
-              )}
-
-              <label className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={distDisplayImages}
-                  onChange={e => setDistDisplayImages(e.target.checked)}
-                  className="w-3.5 h-3.5 text-sky-600 rounded border-slate-300"
-                />
-                <span>Tampilkan gambar produk</span>
-              </label>
-            </div>
-
-            {/* Master Basket Indicator */}
-            <div className={`flex items-center gap-2 border px-3 py-1 rounded-lg transition-all ${
-              distBoundBasket 
-                ? 'bg-emerald-50 border-emerald-300' 
-                : distActiveBatchOrders.length > 0 
-                ? 'bg-amber-50 border-amber-300' 
-                : 'bg-slate-50 border-slate-200'
-            }`}>
-              <Box className={`w-5 h-5 ${distBoundBasket ? 'text-emerald-600' : 'text-amber-600'}`} />
-              <span className="text-xs font-bold text-slate-700">Keranjang Induk:</span>
-              <span className={`text-sm sm:text-base font-black font-mono ${distBoundBasket ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {distBoundBasket || (distActiveBatchOrders.length > 0 ? '(Wajib Diikat)' : '--')}
-              </span>
-            </div>
-          </div>
-
-          {/* Table or Empty State */}
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-            {distActiveBatchOrders.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 space-y-2">
-                <div className="w-14 h-14 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-300">
-                  <Box className="w-8 h-8" />
-                </div>
-                <p className="text-sm font-bold text-slate-500">Belum ada tugas pengambilan</p>
-                <p className="text-xs text-slate-400 font-mono">Ambil tugas untuk memuat maksimal 20 order.</p>
-                <button
-                  onClick={() => handleGetTask()}
-                  className="mt-3 px-4 py-2 text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white rounded-lg shadow-sm"
-                >
-                  Ambil Tugas Picking Global (Maks 20 Order)
-                </button>
-              </div>
-            ) : (
-              <div>
-                <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-slate-700">
-                      Tugas Picking Global: <span className="font-mono text-sky-700">{distActiveBatchOrders.length} Order Digabung</span>
-                    </span>
-                    <span className="text-xs text-slate-500 font-medium">
-                      ({distActiveBatchOrders.map(o => o.referenceNumber).slice(0, 3).join(', ')}{distActiveBatchOrders.length > 3 ? ` +${distActiveBatchOrders.length - 3} lainnya` : ''})
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-emerald-700">
-                      Progress: {distTotalPickedQty} / {distTotalConsolidatedQty} pcs
-                    </span>
-
-                    {distHideCompleted && distConsolidatedItems.length - distDisplayItems.length > 0 && distTotalPickedQty < distTotalConsolidatedQty && (
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-md border border-emerald-300">
-                        ✓ {distConsolidatedItems.length - distDisplayItems.length} SKU selesai (disembunyikan)
-                      </span>
-                    )}
-
-                    {distTotalPickedQty >= distTotalConsolidatedQty && distTotalConsolidatedQty > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-md flex items-center gap-1.5">
-                          <span>✓ Semua {distTotalConsolidatedQty} Pcs Lengkap</span>
-                        </span>
-                        {isPickerRole ? (
-                          <button
-                            type="button"
-                            onClick={handleStartNextBatch}
-                            className="px-4 py-1.5 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-md shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                            title="Selesaikan dan ambil 20 order batch berikutnya"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>+ Lanjut Pengambilan Berikutnya</span>
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => switchScreen('sorting')}
-                              className="px-3.5 py-1.5 text-xs font-black bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-md shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                              title="Bawa keranjang induk ke meja sortir untuk disortir ke 20 basket"
-                            >
-                              <span>🚀 Beralih ke Sortir &gt;</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleStartNextBatch}
-                              className="px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white rounded-md shadow-sm cursor-pointer"
-                              title="Selesaikan dan ambil 20 order batch berikutnya"
-                            >
-                              + Ambil Batch Baru
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    ) : (
-                      <>
-                        {/* TOMBOL LANGSUNG AMBIL SEMUA (TIDAK PERLU KLIK SATU-SATU) */}
-                        <button
-                          type="button"
-                          onClick={handlePickAllCurrentBatch}
-                          className="px-3.5 py-1.5 text-xs font-black rounded-md flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-95 bg-amber-500 hover:bg-amber-600 text-slate-950 ring-2 ring-amber-300 animate-pulse"
-                          title="Ambil seluruh barang batch sekaligus tanpa klik satu-satu"
-                        >
-                          <span>⚡ LANGSUNG AMBIL SEMUA</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleManualCompletePick}
-                          className="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md shadow-sm cursor-pointer"
-                        >
-                          ✔ Selesaikan & Ikat Induk
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Banner Notifikasi Selesai di Atas Tabel */}
-                {distTotalPickedQty >= distTotalConsolidatedQty && distTotalConsolidatedQty > 0 && (
-                  <div className="mx-3 mt-3 p-3 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-sky-500/10 border-2 border-emerald-500/40 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-emerald-900 shadow-sm">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-sm">
-                        ✓
-                      </span>
-                      <div>
-                        <div className="text-xs font-extrabold text-emerald-950">
-                          Batch Selesai! Keranjang Induk <span className="font-mono bg-emerald-200 px-1.5 py-0.5 rounded font-black text-emerald-950">{distBoundBasket || 'GB-01'}</span> Berisi {distTotalConsolidatedQty} Pcs ({distConsolidatedItems.length} baris lokasi).
-                        </div>
-                        <div className="text-[11px] text-emerald-800">
-                          Tabel rute di bawah tetap disimpan untuk pengecekan fisik. Silakan bawa keranjang ke meja sortir atau klik tombol di samping.
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-                      {isPickerRole ? (
-                        <button
-                          type="button"
-                          onClick={handleStartNextBatch}
-                          className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-lg shadow-md cursor-pointer flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>+ Lanjut Pengambilan Berikutnya (Batch Baru)</span>
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => switchScreen('sorting')}
-                            className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-lg shadow-md cursor-pointer flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                          >
-                            <span>Lanjut ke 2. Sortir</span>
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleStartNextBatch}
-                            className="flex-1 sm:flex-none px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-lg shadow-xs cursor-pointer flex items-center justify-center gap-1"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5 text-sky-600" />
-                            <span>Batch Baru</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* TAMPILAN KHUSUS MOBILE: KARTU ERGONOMIS UNTUK PICKER DI LORONG GUDANG (md:hidden) */}
-                <div className="block md:hidden p-3 space-y-3 bg-slate-100">
-                  {/* Tombol Ambil Semua Mengambang / Cepat di Mobile */}
-                  {distTotalPickedQty < distTotalConsolidatedQty && (
-                    <button
-                      type="button"
-                      onClick={handlePickAllCurrentBatch}
-                      className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 ring-2 ring-amber-300 active:scale-98 cursor-pointer"
-                    >
-                      <span>⚡ LANGSUNG AMBIL SEMUA ({distTotalConsolidatedQty - distTotalPickedQty} pcs lagi)</span>
-                    </button>
-                  )}
-
-                  {distDisplayItems.map((grp, idx) => {
-                    const key = pickingLotKey(grp);
-                    const picked = distPickedCounts[key] || 0;
-                    const isDone = picked >= grp.totalQty;
-                    const barcode = getBarcodeForSku(grp.skuId);
-
-                    return (
-                      <div
-                        key={`mob-${grp.skuId}`}
-                        className={`rounded-xl border p-3.5 shadow-sm transition-all ${
-                          isDone 
-                            ? 'bg-emerald-50/80 border-emerald-300 ring-2 ring-emerald-200' 
-                            : 'bg-white border-slate-300 active:scale-99'
-                        }`}
-                      >
-                        {/* Header Kartu: Urutan Rute & Lokasi Rak Besar */}
-                        <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-200">
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2.5 py-1 bg-sky-600 text-white font-black text-xs rounded-lg font-mono shadow-xs">
-                              Rute #{idx + 1}
-                            </span>
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                              isDone ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-100 text-amber-900'
-                            }`}>
-                              {isDone ? '✓ SELESAI' : 'MENUNGGU PICK'}
-                            </span>
-                          </div>
-
-                          {/* Lokasi Rak Besar & Jelas untuk Picker */}
-                          <div className="px-3 py-1 bg-amber-300 border-2 border-amber-500 text-slate-950 font-black font-mono text-sm rounded-lg shadow-sm">
-                            📍 {(grp.warehouseId || 'WH-CENTRAL')+' · '+grp.location}
-                          </div>
-                        </div>
-
-                        {/* Info Produk */}
-                        <div className="flex gap-3 mb-3">
-                          <div className="w-14 h-14 shrink-0 rounded-lg bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500 font-mono text-[10px] uppercase font-bold">
-                            <span className="text-[9px] text-sky-600 font-extrabold">#{idx + 1}</span>
-                            <span>{grp.skuId.slice(0, 3)}</span>
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-slate-900 text-sm leading-tight line-clamp-2">
-                              {grp.skuName}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1 font-mono text-xs">
-                              <span className="inline-flex items-center gap-1 font-black text-slate-700">
-                                <span>{grp.skuId}</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleCopyText(grp.skuId, `pick-mob-${grp.skuId}`, e)}
-                                  title="Salin SKU ID"
-                                  aria-label={`Salin SKU ${grp.skuId}`}
-                                  className="p-0.5 hover:bg-slate-200 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
-                                >
-                                  {copiedKey === `pick-mob-${grp.skuId}` ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
-                                </button>
-                              </span>
-                              {barcode && (
-                                <span className="text-slate-500 text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">
-                                  {barcode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
-                              Tersedia di rak: <span className="font-bold text-slate-700">{stock.filter(item => pickingLotKey(item) === key && isStockPickable(item)).reduce((total, item) => total + Number(item.qty || 0), 0)} pcs</span>
-                              {grp.expiredDate && ` • Exp: ${grp.expiredDate}`}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Baris Hitungan & Tombol Ambil (+ Ambil 1) Ramah Jempol */}
-                        <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-3">
-                          <div>
-                            <span className="text-[11px] text-slate-500 block">Jumlah Diambil:</span>
-                            <div className="font-mono text-lg font-black">
-                              <span className={isDone ? 'text-emerald-600' : 'text-amber-600'}>
-                                {picked}
-                              </span>
-                              <span className="text-slate-400 text-sm"> / {grp.totalQty} pcs</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            {/* Tombol Ambil Semua Barang SKU Ini Langsung */}
-                            {!isDone && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!distBoundBasket) {
-                                    setDistNotification({ type: 'error', message: 'Harap ikat nomor keranjang distribusi induk terlebih dahulu!' });
-                                    playBuzzer(false);
-                                    speakVoice('Harap ikat keranjang induk dahulu');
-                                    return;
-                                  }
-                                  const nextCounts = { ...distPickedCounts, [key]: grp.totalQty };
-                                  setDistPickedCounts(nextCounts);
-                                  playBuzzer(true);
-                                  speakVoice(`Semua ${grp.skuName.split(' ')[0]} diambil`);
-
-                                  const allDone = distConsolidatedItems.length > 0 && distConsolidatedItems.every(g => {
-                                    const k = pickingLotKey(g);
-                                    return (nextCounts[k] || 0) >= g.totalQty;
-                                  });
-                                  if (allDone) {
-                                    finalizeBatchPicking(distBoundBasket, distActiveBatchOrders);
-                                  }
-                                }}
-                                className="px-3.5 py-2.5 rounded-xl font-black text-xs bg-amber-500 hover:bg-amber-600 text-slate-950 transition-all shadow-sm cursor-pointer active:scale-95 flex items-center gap-1"
-                                title="Langsung ambil seluruh pcs barang ini"
-                              >
-                                ⚡ Ambil Semua ({grp.totalQty} pcs)
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!distBoundBasket) {
-                                  setDistNotification({ type: 'error', message: 'Harap ikat nomor keranjang distribusi induk terlebih dahulu!' });
-                                  playBuzzer(false);
-                                  speakVoice('Harap ikat keranjang induk dahulu');
-                                  return;
-                                }
-                                const currentVal = distPickedCounts[key] || 0;
-                                if (currentVal < grp.totalQty) {
-                                  const nextVal = currentVal + 1;
-                                  const nextCounts = { ...distPickedCounts, [key]: nextVal };
-                                  setDistPickedCounts(nextCounts);
-                                  playBuzzer(true);
-                                  speakVoice(`Satu ${grp.skuName.split(' ')[0]}`);
-
-                                  const allDone = distConsolidatedItems.length > 0 && distConsolidatedItems.every(g => {
-                                    const k = pickingLotKey(g);
-                                    return (nextCounts[k] || 0) >= g.totalQty;
-                                  });
-                                  if (allDone) {
-                                    finalizeBatchPicking(distBoundBasket, distActiveBatchOrders);
-                                  }
-                                }
-                              }}
-                              disabled={isDone}
-                              className={`px-3 py-2.5 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center gap-1 cursor-pointer active:scale-95 ${
-                                isDone
-                                  ? 'bg-emerald-600 text-white cursor-default opacity-90'
-                                  : 'bg-sky-600 hover:bg-sky-700 text-white active:bg-sky-800'
-                              }`}
-                            >
-                              {isDone ? (
-                                <span>✓ Lengkap</span>
-                              ) : (
-                                <span>+1x</span>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Indikator Order Terkait */}
-                        <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between">
-                          <span>Untuk {grp.orderRefs.length} order pesanan</span>
-                          <span className="font-mono text-[10px] text-slate-400">
-                            {grp.orderRefs.slice(0, 2).join(', ')}{grp.orderRefs.length > 2 ? '...' : ''}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* TAMPILAN DESKTOP: TABEL LENGKAP MABANG (hidden md:block) */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
-                        <th className="p-3 w-16 text-center">Gambar</th>
-                        <th className="p-3">SKU / Kode asal / Lokasi / Nama</th>
-                        <th className="p-3 text-center">Sudah / Belum diambil</th>
-                        <th className="p-3 text-center">Stok gudang</th>
-                        <th className="p-3 text-center">Tindakan</th>
-                        <th className="p-3 text-center">Alokasi Order</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {distDisplayItems.map((grp, idx) => {
-                        const key = pickingLotKey(grp);
-                        const picked = distPickedCounts[key] || 0;
-                        const isDone = picked >= grp.totalQty;
-                        const barcode = getBarcodeForSku(grp.skuId);
-
-                        return (
-                          <tr key={grp.skuId} className={isDone ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
-                            <td className="p-3 text-center">
-                              <div className="w-10 h-10 mx-auto rounded-lg bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500 font-mono text-[9px] uppercase font-bold">
-                                <span className="text-[8px] text-sky-600 font-extrabold">#{idx + 1}</span>
-                                <span>{grp.skuId.slice(0, 3)}</span>
-                              </div>
-                            </td>
-                            <td className="p-3 space-y-1">
-                              <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 bg-sky-100 text-sky-800 rounded text-[10px] font-black font-mono">
-                                  Rute #{idx + 1}
-                                </span>
-                                <span className="inline-flex items-center gap-1 font-mono">
-                                  <span>{grp.skuId}</span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleCopyText(grp.skuId, `pick-desk-${grp.skuId}`, e)}
-                                    title="Salin SKU ID"
-                                    aria-label={`Salin SKU ${grp.skuId}`}
-                                    className="p-0.5 hover:bg-slate-200 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
-                                  >
-                                    {copiedKey === `pick-desk-${grp.skuId}` ? (
-                                      <Check className="w-3 h-3 text-emerald-600" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                  </button>
-                                </span>
-                                {barcode && (
-                                  <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-mono">
-                                    Barcode: {barcode}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-slate-600 font-medium">{grp.skuName}</div>
-                              <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                                <span className="px-2.5 py-1 bg-amber-100/80 text-amber-900 border border-amber-300 rounded font-black font-mono shadow-xs">
-                                  📍 Lokasi Rute: {(grp.warehouseId || 'WH-CENTRAL')+' · '+grp.location}
-                                </span>
-                                <span>Exp: {grp.expiredDate || '-'}</span>
-                              </div>
-                            </td>
-                            <td className="p-3 text-center">
-                              <div className="text-sm font-black">
-                                <span className={isDone ? 'text-emerald-600 font-black text-base' : 'text-amber-600'}>
-                                  {picked}
-                                </span>
-                                <span className="text-slate-400"> / {grp.totalQty}</span>
-                              </div>
-                            </td>
-                            <td className="p-3 text-center font-mono font-bold text-slate-700">
-                              {stock.filter(item => pickingLotKey(item) === key && isStockPickable(item)).reduce((total, item) => total + Number(item.qty || 0), 0)} pcs
-                            </td>
-                            <td className="p-3 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                {/* Tombol Ambil Semua SKU ini */}
-                                {!isDone && (
-                                  <button
-                                    onClick={() => {
-                                      if (!distBoundBasket) {
-                                        setDistNotification({ type: 'error', message: 'Harap ikat nomor keranjang distribusi induk terlebih dahulu!' });
-                                        playBuzzer(false);
-                                        speakVoice('Harap ikat keranjang induk dahulu');
-                                        return;
-                                      }
-                                      const nextCounts = { ...distPickedCounts, [key]: grp.totalQty };
-                                      setDistPickedCounts(nextCounts);
-                                      playBuzzer(true);
-                                      speakVoice(`Semua ${grp.skuName.split(' ')[0]} diambil`);
-
-                                      const allDone = distConsolidatedItems.length > 0 && distConsolidatedItems.every(g => {
-                                        const k = pickingLotKey(g);
-                                        return (nextCounts[k] || 0) >= g.totalQty;
-                                      });
-                                      if (allDone) {
-                                        finalizeBatchPicking(distBoundBasket, distActiveBatchOrders);
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 rounded text-xs font-black bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer shadow-xs active:scale-95 transition-all"
-                                    title="Langsung ambil seluruh pcs barang ini"
-                                  >
-                                    ⚡ Ambil Semua ({grp.totalQty})
-                                  </button>
-                                )}
-
-                                <button
-                                  onClick={() => {
-                                    if (!distBoundBasket) {
-                                      setDistNotification({ type: 'error', message: 'Harap ikat nomor keranjang distribusi induk terlebih dahulu!' });
-                                      playBuzzer(false);
-                                      speakVoice('Harap ikat keranjang induk dahulu');
-                                      return;
-                                    }
-                                    const currentVal = distPickedCounts[key] || 0;
-                                    if (currentVal < grp.totalQty) {
-                                      const nextVal = currentVal + 1;
-                                      const nextCounts = { ...distPickedCounts, [key]: nextVal };
-                                      setDistPickedCounts(nextCounts);
-                                      playBuzzer(true);
-                                      speakVoice(`Satu ${grp.skuName.split(' ')[0]}`);
-
-                                      const allDone = distConsolidatedItems.length > 0 && distConsolidatedItems.every(g => {
-                                        const k = pickingLotKey(g);
-                                        return (nextCounts[k] || 0) >= g.totalQty;
-                                      });
-                                      if (allDone) {
-                                        finalizeBatchPicking(distBoundBasket, distActiveBatchOrders);
-                                      }
-                                    }
-                                  }}
-                                  disabled={isDone}
-                                  className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                                    isDone
-                                      ? 'bg-emerald-100 text-emerald-700 cursor-default'
-                                      : 'bg-sky-500 hover:bg-sky-600 text-white cursor-pointer active:scale-95'
-                                  }`}
-                                >
-                                  {isDone ? '✓ Lengkap' : '+ Ambil 1'}
-                                </button>
-                              </div>
-                            </td>
-                            <td className="p-3 text-center text-slate-500 text-[11px]">
-                              <span className="font-semibold text-sky-700">{grp.orderRefs.length} Order</span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <MabangDistributionScreen
+          copiedKey={copiedKey}
+          distActiveBatchOrders={distActiveBatchOrders}
+          distBasketInput={distBasketInput}
+          distBasketInputRef={distBasketInputRef}
+          distBoundBasket={distBoundBasket}
+          distConsolidatedItems={distConsolidatedItems}
+          distDisplayImages={distDisplayImages}
+          distDisplayItems={distDisplayItems}
+          distHideCompleted={distHideCompleted}
+          distNotification={distNotification}
+          distPickedCounts={distPickedCounts}
+          distPrioritize={distPrioritize}
+          distProductInput={distProductInput}
+          distShipVia={distShipVia}
+          distTotalConsolidatedQty={distTotalConsolidatedQty}
+          distTotalNeedPick={distTotalNeedPick}
+          distTotalPickedQty={distTotalPickedQty}
+          distTotalSkus={distTotalSkus}
+          finalizeBatchPicking={finalizeBatchPicking}
+          handleBindBasket={handleBindBasket}
+          handleCopyText={handleCopyText}
+          handleDistScanProduct={handleDistScanProduct}
+          handleGetTask={handleGetTask}
+          handleManualCompletePick={handleManualCompletePick}
+          handlePickAllCurrentBatch={handlePickAllCurrentBatch}
+          handleStartNextBatch={handleStartNextBatch}
+          isBindingBasket={isBindingBasket}
+          isPickerRole={isPickerRole}
+          pickingLotKey={pickingLotKey}
+          playBuzzer={playBuzzer}
+          setDistBasketInput={setDistBasketInput}
+          setDistDisplayImages={setDistDisplayImages}
+          setDistHideCompleted={setDistHideCompleted}
+          setDistNotification={setDistNotification}
+          setDistPickedCounts={setDistPickedCounts}
+          setDistPrioritize={setDistPrioritize}
+          setDistProductInput={setDistProductInput}
+          setDistShipVia={setDistShipVia}
+          speakVoice={speakVoice}
+          stock={stock}
+          switchScreen={switchScreen}
+          typedBasketConflict={typedBasketConflict}
+          unpickedOrders={unpickedOrders}
+        />
       )}
 
       {/* ========================================================================= */}
       {/* SCREEN 2: M SORTING UI (PECAH 1 KERANJANG INDUK MENJADI 20 BASKET ORDER)  */}
       {/* ========================================================================= */}
-      {currentScreen === 'sorting' && (() => {
-        const boundCount = sortSlots.filter(s => s.isBasketBound).length;
-        const completedCount = sortSlots.filter(s => s.isComplete).length;
-        const totalBatchQty = sortSlots.reduce((sum, s) => sum + s.order.totalQty, 0);
-        const totalBatchScanned = sortSlots.reduce(
-          (sum, s) => sum + Object.values(s.itemsDecomposed).reduce((a, b) => a + b, 0),
-          0
-        );
-        const allSlotsComplete = sortSlots.length > 0 && sortSlots.every(s => s.isComplete);
-        const selectedSlot = sortSlots.find(s => s.slotNumber === (sortSelectedSlotNumber || 1)) || sortSlots[0] || null;
-        const lastAssignedSlotObj = sortLastAssignedSlot
-          ? sortSlots.find(s => s.slotNumber === sortLastAssignedSlot) || null
-          : null;
-        const showAssignedBanner = Boolean(lastAssignedSlotObj);
-        const pickerDisplay = sortSlots[0]?.order.pickedBy || sortSlots[0]?.order.pickingBy || '-';
-        const heroSlotObj = showAssignedBanner
-          ? lastAssignedSlotObj
-          : sortLastScannedSku
-          ? sortSlots.find(s => s.slotNumber === sortLastScannedSku.slotNumber) || null
-          : null;
-        const heroSlotDecomp = heroSlotObj
-          ? Object.values(heroSlotObj.itemsDecomposed).reduce((a, b) => a + b, 0)
-          : 0;
-
-        return (
-        <div className="space-y-2.5">
-          {DEV_BASELINE_SORTING ? <div role="status" className="p-2.5 bg-amber-100 text-amber-900 font-bold text-xs rounded border border-amber-300">Mode sortir baseline untuk pengujian development lokal. Scan belum divalidasi server; jangan gunakan untuk operasional.</div> :
-            SERVER_SCAN_ENABLED && !sortServerReady && <div role="alert" className="p-2.5 bg-amber-100 text-amber-900 font-bold text-xs rounded border border-amber-300">{scanServerUnavailable}</div>}
-
-          {/* Green Tips Strip (Mabang WMS style - ringkas 1 baris) */}
-          <div className="wms-info-panel bg-[#E7F6E7] border border-[#BDE5BD] text-[#2F6F2F] text-xs px-3 py-2 rounded-md leading-snug shadow-xs">
-            <span className="font-bold">Tips! </span>
-            <span>1. Scan keranjang induk (contoh: GB-01) untuk memuat batch order &rarr; </span>
-            <span>2. Pastikan 20 anak keranjang terikat (isi Kode Packer bila memakai awalan otomatis) &rarr; </span>
-            <span className="text-[#D32F2F] font-bold">{useBaselineSort ? '3. Scan barcode SKU; sistem menentukan basket tujuan otomatis.' : resolveSortingTarget ? '3. Scan barcode SKU; server menentukan basket tujuan otomatis.' : '3. Pilih basket tujuan, lalu scan barcode produk untuk divalidasi server.'}</span>
-          </div>
-
-          {/* Top Action Toolbar + Picker/Induk Info + Hero Status Container */}
-          <div className="bg-white rounded-md border border-slate-300 shadow-xs overflow-hidden">
-            {/* Toolbar Row */}
-            <div className="p-2.5 border-b border-slate-200 flex flex-wrap items-center gap-2 bg-[#FAFAFA]">
-              {/* 1. Muat Induk */}
-              <form onSubmit={useBaselineSort ? handleBaselineLoadSortTask : handleLoadSortTask} className="flex items-center text-xs border border-slate-300 rounded overflow-hidden bg-white">
-                <span className="px-2 py-1.5 bg-slate-100 text-slate-700 border-r border-slate-300 font-bold whitespace-nowrap">1. Muat Induk</span>
-                <input
-                  ref={sortTaskInputRef} data-wms-scan="submit"
-                  type="text"
-                  placeholder="Pindai keranjang induk (contoh GB-01)..."
-                  value={sortTaskInput}
-                  onChange={e => setSortTaskInput(e.target.value)}
-                  className="px-2 py-1.5 text-xs outline-none w-40 sm:w-48 text-slate-800 focus:ring-1 focus:ring-sky-500"
-                />
-                <button type="submit" className="px-2.5 py-1.5 bg-sky-50 text-sky-700 font-bold border-l border-slate-300 hover:bg-sky-100 whitespace-nowrap cursor-pointer">
-                  Muat Order
-                </button>
-              </form>
-
-              {/* 2. Kode Packer */}
-              <div className="flex items-center text-xs border border-indigo-300 bg-indigo-50/40 rounded overflow-hidden">
-                <span className="px-2 py-1.5 bg-indigo-600 text-white font-bold shrink-0 whitespace-nowrap">
-                  2. Kode Packer
-                </span>
-                <input
-                  ref={sortPackerPrefixRef} data-wms-scan="submit"
-                  type="text"
-                  placeholder="Kosong (Manual)"
-                  value={sortPackerPrefix}
-                  onChange={e => setSortPackerPrefix(e.target.value.toUpperCase())}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      const applied = sortPackerPrefix.trim() ? handleApplyPackerPrefix() : true;
-                      if (applied) {
-                        setTimeout(() => {
-                          sortProductRef.current?.focus();
-                          sortProductRef.current?.select();
-                        }, 100);
-                      }
-                    }
-                  }}
-                  className="px-2 py-1.5 text-xs font-black font-mono w-24 text-center uppercase bg-white outline-none text-indigo-950 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400 placeholder:font-normal"
-                />
-                {sortPackerPrefix.trim() ? (
-                  <button
-                    type="button"
-                    onClick={() => handleApplyPackerPrefix()}
-                    className="px-2 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer shrink-0 transition-colors whitespace-nowrap"
-                    title={`Terapkan kode ${sortPackerPrefix}1 s/d ${sortPackerPrefix}${sortSlots.length || 20} ke semua slot`}
-                  >
-                    Setel ({sortPackerPrefix}1-{sortPackerPrefix}{sortSlots.length || 20})
-                  </button>
-                ) : null}
-              </div>
-
-              {/* 3. Scan Produk */}
-              <form onSubmit={useBaselineSort ? handleBaselineSortScanProduct : handleSortScanProduct} className={`wms-scan-field flex items-center text-xs border rounded overflow-hidden bg-white ${
-                allBasketsBound
-                  ? 'border-emerald-500 ring-2 ring-emerald-200'
-                  : 'border-slate-300'
-              }`}>
-                <span className={`px-2 py-1.5 font-bold text-white whitespace-nowrap ${allBasketsBound ? 'bg-emerald-600' : 'bg-slate-500'}`}>
-                  3. Scan Produk
-                </span>
-                <input
-                  type="text"
-                  placeholder="Tembak barcode SKU untuk sortir..."
-                  ref={sortProductRef} data-wms-scan="submit"
-                  value={sortProductInput}
-                  onChange={e => setSortProductInput(e.target.value)}
-                  disabled={savingSort || sortSlots.length === 0}
-                  className="px-2.5 py-1.5 text-xs outline-none w-44 sm:w-52 text-slate-800 focus:ring-1 focus:ring-emerald-500"
-                />
-              </form>
-
-              {/* Selesaikan sortir */}
-              <button
-                onClick={useBaselineSort ? handleBaselineEndSorting : handleEndSorting}
-                disabled={useBaselineSort
-                  ? savingSort || sortSlots.length === 0 || !allBasketsBound || sortSlots.some(s=>!s.isComplete)
-                  : !SERVER_SCAN_ENABLED || !sortServerReady || savingSort || sortSlots.length === 0 || !allBasketsBound || sortSlots.some(s=>!s.isComplete)}
-                className={`px-3 py-1.5 text-xs font-bold rounded flex items-center gap-1.5 shadow-xs transition-all cursor-pointer whitespace-nowrap ${
-                  sortSlots.length > 0 && allBasketsBound && allSlotsComplete
-                    ? 'bg-[#52C41A] hover:bg-emerald-600 text-white ring-2 ring-emerald-300'
-                    : sortSlots.length > 0 && allBasketsBound
-                    ? 'bg-[#52C41A]/80 hover:bg-emerald-600 text-white'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>{savingSort ? 'Menyimpan sortir…' : 'Selesaikan sortir'}</span>
-              </button>
-
-              {!useBaselineSort && (
-                <button
-                  type="button"
-                  onClick={handleRecoverSorting}
-                  disabled={!SERVER_SCAN_ENABLED || savingSort || sortSlots.length === 0}
-                  className="px-2.5 py-1.5 text-xs font-bold rounded bg-[#1890FF] hover:bg-sky-600 text-white disabled:bg-slate-300 cursor-pointer whitespace-nowrap"
-                >
-                  Pulihkan sesi
-                </button>
-              )}
-
-              {sortSlots.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm(`Apakah Anda yakin ingin mereset sesi sortir untuk keranjang induk "${sortActiveMasterBasket || 'ini'}"?\n\nSeluruh barang yang telah discan akan dikembalikan ke 0 untuk batch ini.`)) {
-                      clearSortSessionFromStorage(sortActiveMasterBasket);
-                      const resetSlots = sortSlots.map(s => {
-                        const initialDecomp: { [itemId: string]: number } = {};
-                        s.order.items.forEach(it => { initialDecomp[it.id] = 0; });
-                        return {
-                          ...s,
-                          itemsDecomposed: initialDecomp,
-                          isComplete: false
-                        };
-                      });
-                      setSortSlots(resetSlots);
-                      setSortLastAssignedSlot(null);
-                      setSortLastScannedSku(null);
-                      if (sortActiveMasterBasket) {
-                        saveSortSessionToStorage(sortActiveMasterBasket, sortPackerPrefix, resetSlots);
-                      }
-                      setSortNotification({ type: 'info', message: 'Sesi sortir berhasil di-reset kembali ke 0.' });
-                    }
-                  }}
-                  disabled={savingSort}
-                  className="px-2.5 py-1.5 text-xs font-bold rounded bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 transition-colors cursor-pointer whitespace-nowrap"
-                  title="Mulai ulang sortir keranjang induk ini dari 0"
-                >
-                  Mulai Ulang (Reset 0)
-                </button>
-              )}
-
-              {/* Mabang Right Info Readout: Picker & Induk */}
-              <div className="ml-auto flex items-center gap-2 text-xs">
-                {sortActiveMasterBasket && (
-                  <span className="px-2 py-0.5 bg-sky-100 text-sky-800 border border-sky-200 rounded font-mono font-bold">
-                    Induk: {sortActiveMasterBasket}
-                  </span>
-                )}
-                <span className="text-slate-500 font-medium">Picker:</span>
-                <span className="font-bold text-[#1890FF]">{pickerDisplay}</span>
-              </div>
-            </div>
-
-            {/* Mabang 3-Column Hero Status Strip: Basket | SKU / Barcode | Tersortir / Total */}
-            <div className="bg-[#F2F4F7]">
-              <div className="grid grid-cols-3 text-center text-[11px] font-semibold text-slate-600 border-b border-slate-200 bg-[#E8ECEF] py-1">
-                <span>Basket</span>
-                <span>SKU / Barcode</span>
-                <span>Tersortir / Total</span>
-              </div>
-
-              {allSlotsComplete ? (
-                <div className="py-3.5 px-4 text-center bg-[#EDF8EE]">
-                  <span className="block text-xl sm:text-2xl font-black text-[#00897B] tracking-tight">
-                    Sortir Batch Selesai — Klik &ldquo;Selesaikan sortir&rdquo;
-                  </span>
-                  <span className="block text-xs font-semibold text-emerald-700 mt-0.5">
-                    {completedCount}/{sortSlots.length} Keranjang Lengkap &middot; Total {totalBatchScanned}/{totalBatchQty} pcs
-                  </span>
-                </div>
-              ) : sortSlots.length > 0 && (showAssignedBanner || sortLastScannedSku) ? (
-                <div className="grid grid-cols-3 items-center text-center py-2.5 px-3 bg-white">
-                  <div className="flex flex-col items-center justify-center min-w-0">
-                    <span className="text-3xl sm:text-4xl font-black font-mono text-[#00897B] leading-none truncate max-w-full">
-                      {showAssignedBanner ? lastAssignedSlotObj?.basketCode : sortLastScannedSku?.basketCode}
-                    </span>
-                    {showAssignedBanner && lastAssignedSlotObj && (
-                      <span className="mt-1 px-2 py-0.5 bg-amber-300 text-slate-950 rounded text-[11px] font-black">
-                        Masukkan ke Keranjang: {lastAssignedSlotObj.basketCode}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col items-center justify-center px-2 min-w-0">
-                    <span className="text-sm sm:text-base font-black font-mono text-slate-900 truncate max-w-full">
-                      {sortLastScannedSku?.skuId || '-'}
-                    </span>
-                    {sortLastScannedSku?.barcode && (
-                      <span className="text-xs font-mono text-slate-600 truncate max-w-full">
-                        {sortLastScannedSku.barcode}
-                      </span>
-                    )}
-                    {sortLastScannedSku?.skuName && (
-                      <span className="text-[11px] text-slate-500 truncate max-w-full" title={sortLastScannedSku.skuName}>
-                        {sortLastScannedSku.skuName}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col items-center justify-center min-w-0">
-                    <span className="text-3xl sm:text-4xl font-black font-mono text-[#00897B] leading-none tabular-nums">
-                      {sortLastScannedSku ? `${sortLastScannedSku.itemScanned}/${sortLastScannedSku.itemRequired}` : '0/0'}
-                    </span>
-                    {heroSlotObj && (
-                      <span className="text-[11px] font-mono text-slate-500 mt-1">
-                        Total keranjang: {heroSlotDecomp}/{heroSlotObj.order.totalQty} pcs
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : sortSlots.length > 0 ? (
-                <div className="px-4 py-2.5 flex items-center gap-3 bg-[#E9ECEF] text-slate-700 text-xs">
-                  <div className="w-6 h-6 rounded-full border border-slate-400 flex items-center justify-center text-slate-500 shrink-0 font-bold">
-                    {allBasketsBound ? '✓' : '!'}
-                  </div>
-                  <div>
-                    <div className="font-bold text-slate-800">
-                      {allBasketsBound ? 'Siap Sortir' : `Menunggu Pengikatan Keranjang (${boundCount}/${sortSlots.length})`}
-                    </div>
-                    <div className="text-[11px] text-slate-600">
-                      {allBasketsBound
-                        ? 'Semua anak keranjang sudah terikat — silakan tembak barcode SKU pada kolom Scan Produk.'
-                        : 'Isi/scan seluruh kode anak keranjang atau ketik Kode Packer sebelum memulai scan produk.'}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-3 items-center text-center py-2.5 px-3 text-xs text-slate-400">
-                  <span className="font-mono font-bold">&mdash;</span>
-                  <span>Belum ada keranjang induk dimuat</span>
-                  <span className="font-mono font-bold">0/0</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Notification alert (DIPERBESAR KHUSUSNYA JIKA ERROR / SALAH SCAN KARENA TANPA SPEAKER) */}
-          {sortNotification && (
-            sortNotification.type === 'error' ? (
-              <div
-                role="alert"
-                className="wms-scan-error-alert w-full bg-rose-600 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 text-white border-4 border-rose-950 rounded-xl p-3.5 sm:p-4 shadow-xl flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="wms-scan-error-badge w-10 h-10 rounded-full bg-white text-rose-600 flex items-center justify-center font-black text-xl shrink-0 shadow-lg ring-4 ring-rose-300">
-                    ✕
-                  </div>
-                  <div>
-                    <div className="wms-scan-error-title text-[11px] font-black uppercase tracking-wider text-rose-100 flex items-center gap-1.5">
-                      <span className="wms-scan-error-dot w-2 h-2 rounded-full bg-white animate-ping"></span>
-                      PERINGATAN SALAH SCAN PRODUK (CEK VISUAL):
-                    </div>
-                    <div className="wms-scan-error-message text-sm sm:text-base md:text-lg font-black text-white leading-tight drop-shadow-sm mt-0.5">
-                      {sortNotification.message}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSortNotification(null)}
-                  className="wms-scan-error-close px-3 py-1.5 bg-black/40 hover:bg-black/60 text-white font-bold rounded-lg text-xs cursor-pointer shrink-0 transition-colors border border-white/20"
-                  title="Tutup Peringatan"
-                >
-                  TUTUP (✕)
-                </button>
-              </div>
-            ) : (
-              <div
-                className={`wms-scan-status-banner w-full text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-lg flex items-center justify-between shadow-xs ${
-                  sortNotification.type === 'success'
-                    ? 'is-success bg-emerald-500 text-white border border-emerald-600'
-                    : 'is-info bg-blue-600 text-white border border-blue-700'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-base">{sortNotification.type === 'success' ? '✓' : 'ℹ'}</span>
-                  <span>{sortNotification.message}</span>
-                </div>
-                <button type="button" onClick={() => setSortNotification(null)} className="text-white hover:text-slate-200 cursor-pointer p-1">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )
-          )}
-
-          {/* Main Mabang Split Area: Left 4x5 Task list Grid + Right Dual-Mode Panel */}
-          <div className="bg-white rounded-md border border-slate-300 shadow-xs overflow-hidden">
-            {sortSlots.length === 0 ? (
-              <div className="py-14 text-center text-slate-400 space-y-2">
-                <div className="w-14 h-14 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-300">
-                  <Layers className="w-8 h-8" />
-                </div>
-                <p className="text-sm font-bold text-slate-500">Keranjang Induk Belum Dimuat !</p>
-                <p className="text-xs text-slate-400 font-mono">Scan barcode keranjang induk di atas untuk memecah ke 20 basket </p>
-                <button
-                  onClick={() => DEV_BASELINE_SORTING ? handleBaselineLoadSortTask() : handleLoadSortTask()}
-                  disabled={!sortTaskInput.trim()}
-                  className="mt-3 px-4 py-2 text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white rounded-lg shadow-xs cursor-pointer disabled:bg-slate-300"
-                >
-                  Muat keranjang induk yang dipindai
-                </button>
-              </div>
-            ) : (
-              <div className="p-2.5 space-y-2.5">
-                {/* Banner Input Manual Anak Keranjang jika ada yang belum terikat */}
-                {!allBasketsBound && (
-                  <div className="bg-amber-50 border-2 border-amber-400 p-2.5 rounded-lg flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded bg-amber-500 text-white font-black flex items-center justify-center text-xs shrink-0">
-                        #{sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1}
-                      </div>
-                      <div>
-                        <div className="text-xs font-black text-amber-950 flex items-center gap-1.5 flex-wrap">
-                          <span>Wajib Isi Manual Kode Anak Keranjang untuk Slot #{sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1}</span>
-                          <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-mono font-bold">
-                            {boundCount} / {sortSlots.length} Terikat
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-amber-800">
-                          Pindai barcode atau ketik kode anak keranjang fisik yang nantinya dimuat di menu Packing.
-                        </p>
-                      </div>
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleBindSlotBasket(sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1);
-                      }}
-                      className="flex items-center gap-1.5 ml-auto"
-                    >
-                      <input
-                        ref={sortBasketInputRef} data-wms-scan="submit"
-                        type="text"
-                        placeholder={`Kode anak keranjang Slot #${sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1}...`}
-                        value={sortBasketInputManual}
-                        onChange={(e) => setSortBasketInputManual(e.target.value.toUpperCase())}
-                        className="px-2.5 py-1.5 text-xs font-black font-mono bg-white border-2 border-amber-400 rounded outline-none text-slate-900 w-48 sm:w-60 focus:ring-2 focus:ring-amber-500 placeholder:text-slate-400 placeholder:font-normal"
-                      />
-                      <button
-                        type="submit"
-                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black rounded text-xs cursor-pointer transition-colors shrink-0"
-                      >
-                        Ikat Slot #{sortTargetSlotForBind || nextUnboundSlot?.slotNumber || 1}
-                      </button>
-                    </form>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                  {/* PANEL KIRI (8/12): Mabang Task list 4 Kolom x 5 Baris */}
-                  <div className="lg:col-span-8 space-y-2">
-                    {/* Header Task list + Contoh Warna Status + Mode Kompak */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-200 text-xs">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 font-bold text-slate-800">
-                          <Layers className="w-3.5 h-3.5 text-slate-600" />
-                          <span>Task list</span>
-                        </span>
-                        <span className="text-[11px] font-mono font-bold text-slate-600">
-                          ({completedCount}/{sortSlots.length} Lengkap &middot; {totalBatchScanned}/{totalBatchQty} pcs)
-                        </span>
-                        <span className="text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
-                          Terpilih: {selectedSlot?.basketCode || `Slot #${sortSelectedSlotNumber || 1} (Belum Diikat)`}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
-                        <span className="text-slate-500">Contoh:</span>
-                        <span className="px-2 py-0.5 rounded bg-[#D9363E] text-white font-semibold">Belum Diikat / Error</span>
-                        <span className="px-2 py-0.5 rounded bg-[#F5F7FA] border border-slate-300 text-slate-700 font-semibold">Menunggu sortir</span>
-                        <span className="px-2 py-0.5 rounded bg-[#B7EB34] border border-[#8CCB1E] text-slate-900 font-semibold">Sortir lengkap</span>
-                        <button
-                          type="button"
-                          onClick={toggleSortCompactMode}
-                          className={`ml-1 px-2 py-0.5 text-[11px] font-bold rounded border transition-all cursor-pointer flex items-center gap-1 ${
-                            sortCompactMode
-                              ? 'bg-indigo-600 text-white border-indigo-500'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                          }`}
-                          title="Mode Kompak untuk Layar Tablet / PDA Handheld agar 20 keranjang muat lebih rapat"
-                        >
-                          <Minimize2 className="w-3 h-3" />
-                          <span>{sortCompactMode ? 'Kompak: ON' : 'Kompak: OFF'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Grid 4 Kolom x 5 Baris (20 Basket Fit Cleanly) */}
-                    <div className={`grid grid-cols-2 sm:grid-cols-4 ${sortCompactMode ? 'gap-1.5' : 'gap-2'}`}>
-                      {sortSlots.map(slot => {
-                        const isAssigned = sortLastAssignedSlot === slot.slotNumber;
-                        const isSelected = (sortSelectedSlotNumber || 1) === slot.slotNumber;
-                        const totalItems = slot.order.totalQty;
-                        const currentDecomp = Object.values(slot.itemsDecomposed).reduce((a, b) => a + b, 0);
-
-                        return (
-                          <div
-                            key={slot.slotNumber}
-                            onClick={() => {
-                              setSortSelectedSlotNumber(slot.slotNumber);
-                              setSortTargetSlotForBind(slot.slotNumber);
-                              setSortRightPanelMode('slot');
-                              if (clearSortingIndicatorOnSelection) setSortLastAssignedSlot(null);
-                            }}
-                            className={`rounded border transition-all cursor-pointer select-none text-left flex flex-col justify-between ${
-                              sortCompactMode ? 'p-1.5' : 'p-2'
-                            } ${
-                              !slot.isBasketBound
-                                ? 'bg-[#FFF1F0] border-[#D9363E] text-rose-950 hover:bg-rose-50'
-                                : slot.isComplete
-                                ? 'bg-[#B7EB34] border-[#8CCB1E] text-slate-900 hover:brightness-95'
-                                : isAssigned
-                                ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-400 text-slate-900'
-                                : 'bg-[#F5F7FA] border-slate-300 text-slate-800 hover:bg-white hover:border-sky-400'
-                            } ${isSelected ? 'ring-2 ring-indigo-600 ring-offset-1 z-10' : ''}`}
-                          >
-                            {/* Baris 1: Basket code + qty */}
-                            <div className="flex items-center justify-between gap-1">
-                              <div className="flex items-baseline gap-1 min-w-0">
-                                <span className={`text-[10px] shrink-0 ${slot.isComplete ? 'text-slate-700' : 'text-slate-500'}`}>
-                                  Basket:
-                                </span>
-                                <div className={`font-black font-mono leading-tight truncate ${
-                                  sortCompactMode ? 'text-xs' : 'text-sm'
-                                } ${
-                                  !slot.isBasketBound
-                                    ? 'text-[#D9363E]'
-                                    : slot.isComplete
-                                    ? 'text-slate-900'
-                                    : isAssigned
-                                    ? 'text-emerald-700'
-                                    : 'text-slate-900'
-                                }`}>
-                                  {slot.isBasketBound && slot.basketCode ? slot.basketCode : `Slot #${slot.slotNumber}`}
-                                </div>
-                              </div>
-                              <span className={`text-[10px] font-mono font-bold px-1 py-0.5 rounded shrink-0 ${
-                                slot.isComplete
-                                  ? 'bg-black/10 text-slate-900'
-                                  : !slot.isBasketBound
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-slate-200/80 text-slate-700'
-                              }`}>
-                                {currentDecomp}/{totalItems} pcs
-                              </span>
-                            </div>
-
-                            {/* Baris 2: Order */}
-                            <div className={`flex items-baseline gap-1 text-[10px] leading-tight truncate ${sortCompactMode ? 'mt-0.5' : 'mt-1'}`}>
-                              <span className={`shrink-0 ${slot.isComplete ? 'text-slate-700' : 'text-slate-500'}`}>Order:</span>
-                              <span className="font-mono font-semibold truncate" title={slot.order.referenceNumber}>
-                                {slot.order.orderNumber || slot.order.referenceNumber}
-                              </span>
-                            </div>
-
-                            {/* Baris 3: Batch / Pelanggan */}
-                            <div className="flex items-baseline gap-1 text-[10px] leading-tight truncate mt-0.5">
-                              <span className={`shrink-0 ${slot.isComplete ? 'text-slate-700' : 'text-slate-500'}`}>
-                                {slot.order.batchNumber ? 'Batch:' : 'Cust:'}
-                              </span>
-                              <span className="truncate font-medium" title={`${slot.order.batchNumber || ''} ${slot.order.customerName || ''}`.trim()}>
-                                {slot.order.batchNumber || slot.order.customerName}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* PANEL KANAN (4/12): Mabang Light Dual-Mode Panel (SKU Ter-scan vs Isi Basket Terpilih) */}
-                  <div className="lg:col-span-4 bg-white border border-slate-200 rounded-md overflow-hidden sticky top-20 shadow-xs text-slate-800">
-                    {/* Mode Switcher Tabs */}
-                    <div className="grid grid-cols-2 border-b border-slate-200 bg-[#F5F7FA] text-xs font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setSortRightPanelMode('sku')}
-                        className={`py-2 px-2 text-center border-b-2 transition-colors cursor-pointer ${
-                          sortRightPanelMode === 'sku'
-                            ? 'bg-white text-sky-700 border-sky-600'
-                            : 'text-slate-500 border-transparent hover:text-slate-700'
-                        }`}
-                      >
-                        SKU Ter-scan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSortRightPanelMode('slot')}
-                        className={`py-2 px-2 text-center border-b-2 transition-colors cursor-pointer truncate ${
-                          sortRightPanelMode === 'slot'
-                            ? 'bg-white text-sky-700 border-sky-600'
-                            : 'text-slate-500 border-transparent hover:text-slate-700'
-                        }`}
-                      >
-                        Isi Basket ({selectedSlot?.isBasketBound && selectedSlot.basketCode ? selectedSlot.basketCode : `#${selectedSlot?.slotNumber || 1}`})
-                      </button>
-                    </div>
-
-                    {sortRightPanelMode === 'sku' ? (() => {
-                      const targetSkuKey = sortLastScannedSku ? sortLastScannedSku.skuId.trim().toUpperCase() : '';
-                      const matchingRows = sortLastScannedSku
-                        ? sortSlots
-                            .map(slot => {
-                              const itemsForSku = slot.order.items.filter(
-                                it => it.skuId.trim().toUpperCase() === targetSkuKey
-                              );
-                              if (itemsForSku.length === 0) return null;
-                              const required = itemsForSku.reduce((sum, it) => sum + it.qty, 0);
-                              const scanned = itemsForSku.reduce((sum, it) => sum + (slot.itemsDecomposed[it.id] || 0), 0);
-                              return {
-                                slot,
-                                required,
-                                scanned,
-                                isDone: scanned >= required
-                              };
-                            })
-                            .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
-                        : [];
-
-                      return (
-                        <div>
-                          {/* Top SKU Preview Box (Mabang Photo 1 & 2 right top card) */}
-                          <div className="p-3 border-b border-slate-200 flex flex-col items-center text-center bg-white">
-                            {sortLastScannedSku ? (
-                              <>
-                                <div className="w-16 h-16 rounded-md bg-teal-50 border border-teal-200 flex flex-col items-center justify-center text-teal-700">
-                                  <Package className="w-7 h-7" />
-                                  <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">SKU</span>
-                                </div>
-                                <div className="text-xs font-mono font-black text-slate-900 mt-1.5 break-all">
-                                  {sortLastScannedSku.skuId}
-                                </div>
-                                {sortLastScannedSku.barcode && (
-                                  <div className="text-[11px] font-mono text-slate-500">
-                                    {sortLastScannedSku.barcode}
-                                  </div>
-                                )}
-                                <div className="text-[11px] font-medium text-slate-700 mt-0.5 line-clamp-2 max-w-full" title={sortLastScannedSku.skuName}>
-                                  {sortLastScannedSku.skuName}
-                                </div>
-                              </>
-                            ) : (
-                              <>
-                                <div className="w-16 h-16 rounded-md bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-slate-300">
-                                  <Scan className="w-7 h-7" />
-                                </div>
-                                <div className="text-[11px] font-medium text-slate-400 mt-1.5">
-                                  Siap Scan Barcode SKU
-                                </div>
-                              </>
-                            )}
-                          </div>
-
-                          {/* 3-Column Table Header: Basket | Tersortir / Total | Status */}
-                          <div className="grid grid-cols-12 text-[11px] font-bold text-slate-600 bg-[#F5F7FA] border-b border-slate-200 px-3 py-1.5">
-                            <div className="col-span-4 text-left">Basket</div>
-                            <div className="col-span-4 text-center">Tersortir / Total</div>
-                            <div className="col-span-4 text-right">Status</div>
-                          </div>
-
-                          {!sortLastScannedSku ? (
-                            <div className="py-10 px-4 text-center text-slate-400">
-                              <div className="w-9 h-9 mx-auto rounded-full border border-slate-300 flex items-center justify-center text-slate-400 mb-2">
-                                <Package className="w-4 h-4" />
-                              </div>
-                              <div className="text-sm font-semibold text-slate-500">Initialize!</div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">Belum ada produk discan pada batch ini</div>
-                            </div>
-                          ) : matchingRows.length === 0 ? (
-                            <div className="py-8 px-4 text-center text-xs text-slate-400">
-                              Tidak ada slot lain yang menunggu SKU ini.
-                            </div>
-                          ) : (
-                            <div className="divide-y divide-slate-100 max-h-[340px] overflow-y-auto">
-                              {matchingRows.map(entry => {
-                                const isCurrentTarget = sortLastScannedSku.slotNumber === entry.slot.slotNumber;
-                                return (
-                                  <div
-                                    key={entry.slot.slotNumber}
-                                    className={`grid grid-cols-12 items-center px-3 py-2 text-xs ${
-                                      isCurrentTarget ? 'bg-emerald-50/70' : 'bg-white'
-                                    }`}
-                                  >
-                                    <div className="col-span-4 text-left">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSortSelectedSlotNumber(entry.slot.slotNumber);
-                                          setSortTargetSlotForBind(entry.slot.slotNumber);
-                                          setSortRightPanelMode('slot');
-                                          if (clearSortingIndicatorOnSelection) setSortLastAssignedSlot(null);
-                                        }}
-                                        className="font-mono font-black text-sm text-[#1890FF] hover:underline cursor-pointer"
-                                        title="Klik untuk melihat detail keranjang ini"
-                                      >
-                                        {entry.slot.isBasketBound && entry.slot.basketCode
-                                          ? entry.slot.basketCode
-                                          : `Slot #${entry.slot.slotNumber}`}
-                                      </button>
-                                    </div>
-                                    <div className="col-span-4 text-center font-mono font-bold text-sm text-sky-700 tabular-nums">
-                                      {entry.scanned}/{entry.required}
-                                    </div>
-                                    <div className="col-span-4 text-right">
-                                      {entry.isDone ? (
-                                        <span className="inline-block px-2 py-0.5 rounded bg-[#52C41A] text-white text-[10px] font-bold">
-                                          OK
-                                        </span>
-                                      ) : (
-                                        <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
-                                          Kurang {entry.required - entry.scanned}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })() : (() => {
-                      const activeSlot = selectedSlot;
-                      if (!activeSlot) return null;
-
-                      const totalItems = activeSlot.order.totalQty;
-                      const currentDecomp = Object.values(activeSlot.itemsDecomposed).reduce((a, b) => a + b, 0);
-                      const remainingPcs = totalItems - currentDecomp;
-
-                      return (
-                        <div className="p-3 space-y-3 bg-white">
-                          {/* Header Panel Kanan: Keranjang Terpilih */}
-                          <div className="border-b border-slate-200 pb-2.5 flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[10px] font-mono font-bold">
-                                  Slot #{activeSlot.slotNumber}
-                                </span>
-                                <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                                  activeSlot.isComplete
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                    : !activeSlot.isBasketBound
-                                    ? 'bg-rose-100 text-rose-700 border border-rose-300'
-                                    : 'bg-amber-100 text-amber-800 border border-amber-300'
-                                }`}>
-                                  {activeSlot.isComplete ? '✓ Lengkap / Siap Packing' : !activeSlot.isBasketBound ? '⚠ Wajib Input' : `Kurang ${remainingPcs} pcs`}
-                                </span>
-                              </div>
-                              <h3 className="text-base sm:text-lg font-black font-mono text-slate-900 mt-1 flex items-baseline gap-1.5 flex-wrap">
-                                <span>Anak Keranjang:</span>
-                                <span className={activeSlot.isBasketBound && activeSlot.basketCode ? 'text-[#00897B] text-xl font-black' : 'text-amber-600 text-xs font-bold'}>
-                                  {activeSlot.isBasketBound && activeSlot.basketCode ? activeSlot.basketCode : '(Belum Diisi)'}
-                                </span>
-                              </h3>
-
-                              {/* Form Input / Edit Anak Keranjang untuk Slot ini */}
-                              <form
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  handleBindSlotBasket(activeSlot.slotNumber);
-                                }}
-                                className="flex items-center gap-1.5 mt-2"
-                              >
-                                <input
-                                  type="text"
-                                  placeholder={`Kode anak keranjang Slot #${activeSlot.slotNumber}...`}
-                                  value={sortTargetSlotForBind === activeSlot.slotNumber ? sortBasketInputManual : ''}
-                                  onFocus={() => setSortTargetSlotForBind(activeSlot.slotNumber)}
-                                  onChange={(e) => {
-                                    setSortTargetSlotForBind(activeSlot.slotNumber);
-                                    setSortBasketInputManual(e.target.value.toUpperCase());
-                                  }}
-                                  className="px-2 py-1 text-xs bg-slate-50 border border-slate-300 rounded text-slate-900 font-mono font-bold flex-1 min-w-0 focus:ring-1 focus:ring-sky-500 placeholder:text-slate-400"
-                                />
-                                <button
-                                  type="submit"
-                                  className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-xs font-bold cursor-pointer shrink-0 transition-colors"
-                                >
-                                  {activeSlot.isBasketBound ? 'Ubah' : 'Ikat'}
-                                </button>
-                              </form>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="text-[10px] text-slate-500 block uppercase font-bold">Total</span>
-                              <div className="font-mono text-base font-black text-slate-900 tabular-nums">
-                                <span className={activeSlot.isComplete ? 'text-emerald-600' : 'text-amber-600'}>
-                                  {currentDecomp}
-                                </span>
-                                <span className="text-slate-400 text-xs"> / {totalItems} pcs</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Info Pelanggan & Order */}
-                          <div className="bg-slate-50 border border-slate-200 rounded p-2 text-xs space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-slate-500 text-[11px]">Pelanggan:</span>
-                              <span className="font-bold text-slate-900 truncate max-w-[180px]">{activeSlot.order.customerName}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-slate-500 text-[11px]">No. Order / Ref:</span>
-                              <span className="font-mono text-sky-700 font-semibold text-[11px] truncate max-w-[180px]">{activeSlot.order.referenceNumber}</span>
-                            </div>
-                            {activeSlot.order.courier && (
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-slate-500 text-[11px]">Ekspedisi:</span>
-                                <span className="font-semibold text-slate-700 text-[11px]">{activeSlot.order.courier}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Daftar Deskripsi Isi Produk per Basket */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                              <span className="flex items-center gap-1.5">
-                                <Package className="w-3.5 h-3.5 text-sky-600" />
-                                <span>Isi Produk ({new Set(activeSlot.order.items.map(i=>i.skuId)).size} SKU &middot; {activeSlot.order.items.length} baris)</span>
-                              </span>
-                            </div>
-
-                            <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-0.5 scrollbar-thin">
-                              {activeSlot.order.items.map((it, idx) => {
-                                const scanned = activeSlot.itemsDecomposed[it.id] || 0;
-                                const isItemDone = scanned >= it.qty;
-                                const barcode = getBarcodeForSku(it.skuId);
-
-                                return (
-                                  <div
-                                    key={it.id || idx}
-                                    className={`p-2 rounded border text-xs transition-all ${
-                                      isItemDone
-                                        ? 'bg-emerald-50 border-emerald-300 text-slate-800'
-                                        : 'bg-white border-slate-200 text-slate-700'
-                                    }`}
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1 flex-wrap">
-                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded font-mono font-bold text-[11px]">
-                                            <span>{it.skuId}</span>
-                                            <button
-                                              type="button"
-                                              onClick={(e) => handleCopyText(it.skuId, `sort-${activeSlot.slotNumber}-${it.id || idx}`, e)}
-                                              title="Salin SKU ID"
-                                              aria-label={`Salin SKU ${it.skuId}`}
-                                              className="p-0.5 hover:bg-sky-200/60 text-sky-700 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
-                                            >
-                                              {copiedKey === `sort-${activeSlot.slotNumber}-${it.id || idx}` ? (
-                                                <Check className="w-3 h-3 text-emerald-600" />
-                                              ) : (
-                                                <Copy className="w-3 h-3 text-sky-600" />
-                                              )}
-                                            </button>
-                                          </span>
-                                          {barcode && (
-                                            <span className="text-[10px] text-slate-500 font-mono">
-                                              ({barcode})
-                                            </span>
-                                          )}
-                                        </div>
-                                        <p className="text-[11px] font-semibold text-slate-900 mt-1 leading-snug line-clamp-2 hover:line-clamp-none break-words" title={it.skuName}>
-                                          {it.skuName}
-                                        </p>
-                                        {it.location && (
-                                          <div className="text-[10px] text-amber-700 mt-0.5 font-mono">
-                                            Rak: {it.location} {it.expiredDate ? `• Exp: ${it.expiredDate}` : ''}
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div className="text-right shrink-0">
-                                        <div className={`font-mono text-xs font-black px-1.5 py-0.5 rounded border ${
-                                          isItemDone
-                                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                            : 'bg-amber-50 text-amber-800 border-amber-300'
-                                        }`}>
-                                          {scanned}/{it.qty} <span className="text-[9px] font-normal">pcs</span>
-                                        </div>
-                                        <div className="text-[10px] mt-0.5 font-bold">
-                                          {isItemDone ? (
-                                            <span className="text-emerald-700">✓ Lengkap</span>
-                                          ) : (
-                                            <span className="text-amber-700">Kurang {it.qty - scanned}</span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Guarded Disabled Manual Validation Info */}
-                          <div className="pt-2 border-t border-slate-200">
-                            <button
-                              type="button"
-                              disabled
-                              title="Validasi manual dinonaktifkan."
-                              className="w-full py-1.5 text-[11px] font-bold rounded bg-slate-100 text-slate-400 border border-slate-200 flex items-center justify-center gap-1.5 cursor-not-allowed"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>{activeSlot.isComplete ? 'Keranjang Ini Sudah Lengkap' : 'Wajib Scan Barcode (Manual Dinonaktifkan)'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-        );
-      })()}
+      {currentScreen === 'sorting' && (
+        <MabangSortingScreen
+          allBasketsBound={allBasketsBound}
+          clearSortSessionFromStorage={clearSortSessionFromStorage}
+          clearSortingIndicatorOnSelection={clearSortingIndicatorOnSelection}
+          copiedKey={copiedKey}
+          handleApplyPackerPrefix={handleApplyPackerPrefix}
+          handleBaselineEndSorting={handleBaselineEndSorting}
+          handleBaselineLoadSortTask={handleBaselineLoadSortTask}
+          handleBaselineSortScanProduct={handleBaselineSortScanProduct}
+          handleBindSlotBasket={handleBindSlotBasket}
+          handleCopyText={handleCopyText}
+          handleEndSorting={handleEndSorting}
+          handleLoadSortTask={handleLoadSortTask}
+          handleRecoverSorting={handleRecoverSorting}
+          handleSortScanProduct={handleSortScanProduct}
+          nextUnboundSlot={nextUnboundSlot}
+          resolveSortingTarget={resolveSortingTarget}
+          saveSortSessionToStorage={saveSortSessionToStorage}
+          savingSort={savingSort}
+          setSortBasketInputManual={setSortBasketInputManual}
+          setSortLastAssignedSlot={setSortLastAssignedSlot}
+          setSortLastScannedSku={setSortLastScannedSku}
+          setSortNotification={setSortNotification}
+          setSortPackerPrefix={setSortPackerPrefix}
+          setSortProductInput={setSortProductInput}
+          setSortRightPanelMode={setSortRightPanelMode}
+          setSortSelectedSlotNumber={setSortSelectedSlotNumber}
+          setSortSlots={setSortSlots}
+          setSortTargetSlotForBind={setSortTargetSlotForBind}
+          setSortTaskInput={setSortTaskInput}
+          sortActiveMasterBasket={sortActiveMasterBasket}
+          sortBasketInputManual={sortBasketInputManual}
+          sortBasketInputRef={sortBasketInputRef}
+          sortCompactMode={sortCompactMode}
+          sortLastAssignedSlot={sortLastAssignedSlot}
+          sortLastScannedSku={sortLastScannedSku}
+          sortNotification={sortNotification}
+          sortPackerPrefix={sortPackerPrefix}
+          sortPackerPrefixRef={sortPackerPrefixRef}
+          sortProductInput={sortProductInput}
+          sortProductRef={sortProductRef}
+          sortRightPanelMode={sortRightPanelMode}
+          sortSelectedSlotNumber={sortSelectedSlotNumber}
+          sortServerReady={sortServerReady}
+          sortSlots={sortSlots}
+          sortTargetSlotForBind={sortTargetSlotForBind}
+          sortTaskInput={sortTaskInput}
+          sortTaskInputRef={sortTaskInputRef}
+          toggleSortCompactMode={toggleSortCompactMode}
+          useBaselineSort={useBaselineSort}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* SCREEN 3: M DELIVERY UI (PACKER STATION, WEIGHING & AUTO-PRINT)           */}
       {/* ========================================================================= */}
       {currentScreen === 'delivery' && (
-        <div className="space-y-3">
-          {SERVER_SCAN_ENABLED && <div role="alert" className="p-3 bg-amber-100 text-amber-900 font-bold">{scanServerUnavailable} Hitungan di layar belum tercatat di server.</div>}
-          {/* Green Tips Box (Exact Mabang) */}
-          <div className="wms-info-panel bg-[#E7F6E7] border border-[#BDE5BD] text-[#2F6F2F] text-xs p-3 rounded-lg leading-relaxed shadow-sm">
-            <span className="font-bold">Tips! </span>
-            <span>1. Pindai nomor tugas atau keranjang untuk menampilkan barang yang akan dikemas. &nbsp;&nbsp;</span>
-            <span>2. Bawa keranjang yang sudah selesai disortir, lalu pindai kode keranjangnya. &nbsp;&nbsp;</span>
-            <span>3. Verifikasi semua barang sebelum menyelesaikan pengemasan. Cetak otomatis hanya aktif jika Anda memilihnya.</span>
-          </div>
-
-          {/* Action & Scan Bar */}
-          <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
-            {/* Courier dropdown */}
-            <div className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300">Ekspedisi</span>
-              <span className="px-2.5 py-1.5 text-slate-700 font-bold">
-                {deliveryActiveOrder?.courier || 'Semua Ekspedisi'}
-              </span>
-            </div>
-
-            {/* Shop dropdown */}
-            <div className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300">Toko</span>
-              <span className="px-2.5 py-1.5 text-slate-700 font-bold">
-                {deliveryActiveOrder?.shopName || 'Toko Online'}
-              </span>
-            </div>
-
-            {/* Pindai kode keranjang form */}
-            <form onSubmit={handleLoadDeliveryBasket} className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border-r border-slate-300 font-bold">Pindai kode keranjang</span>
-              <input
-                ref={deliveryBasketInputRef} data-wms-scan="submit"
-                type="text"
-                placeholder="Pindai / ketik nomor keranjang (contoh B-01)..."
-                value={deliveryBasketInput}
-                onChange={e => setDeliveryBasketInput(e.target.value)}
-                className="px-2.5 py-1.5 text-xs outline-none w-48 sm:w-60 text-slate-800 focus:ring-1 focus:ring-sky-500 font-mono font-bold"
-              />
-              <button type="submit" className="px-2.5 py-1.5 bg-sky-50 text-sky-700 font-bold border-l border-slate-300 hover:bg-sky-100">
-                Cari
-              </button>
-            </form>
-
-            {/* Weight Input (g) */}
-            <form onSubmit={handleWeightSubmit} className="flex items-center text-xs border border-slate-300 rounded-md overflow-hidden bg-white focus-within:ring-2 focus-within:ring-amber-500 focus-within:border-amber-500 shadow-xs">
-              <span className="px-2.5 py-1.5 bg-slate-100 text-slate-700 font-bold border-r border-slate-300 select-none">Berat paket</span>
-              <input
-                ref={deliveryWeightInputRef}
-                type="number"
-                min="1"
-                step="any"
-                placeholder="0"
-                value={deliveryWeight}
-                disabled={deliveryBusy || !deliveryReady}
-                onChange={e => setDeliveryWeight(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    // Cegah enter sisa/bocor dari scanner barcode saat baru saja fokus (< 350ms)
-                    if (Date.now() - lastWeightFocusTimeRef.current < 350) {
-                      return;
-                    }
-                    handleWeightSubmit();
-                  }
-                }}
-                className="px-2 py-1.5 text-xs outline-none w-20 text-slate-800 text-center font-bold font-mono focus:bg-amber-50"
-              />
-              <button 
-                type="submit" 
-                title="Simpan berat & cetak resi (Enter)" 
-                disabled={deliveryBusy || !deliveryReady}
-                className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 text-white font-bold select-none cursor-pointer transition-colors"
-              >
-                /g
-              </button>
-            </form>
-
-            {/* Scan Product Barcode Inspection */}
-            <form onSubmit={handleDeliveryScanProduct} className="wms-scan-field flex items-center text-xs border border-emerald-400 rounded-md overflow-hidden bg-white shadow-sm ring-1 ring-emerald-200">
-              <span className="px-2.5 py-1.5 bg-emerald-500 text-white font-bold">Pindai SKU</span>
-              <input
-                ref={deliveryProductRef} data-wms-scan="submit"
-                type="text"
-                placeholder="Tembak barcode produk..."
-                value={deliveryProductInput}
-                disabled={deliveryBusy || !deliveryReady}
-                onChange={e => setDeliveryProductInput(e.target.value)}
-                className="px-2.5 py-1.5 text-xs outline-none w-40 sm:w-48 text-slate-800 focus:ring-1 focus:ring-emerald-500 font-mono font-bold"
-              />
-            </form>
-
-            {/* Action buttons & Auto-Print Toggle */}
-            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-              <button
-                type="button"
-                onClick={handlePrintAgain}
-                disabled={!lastPackedReceipt}
-                className={`px-3 py-1.5 text-xs font-bold rounded-md border flex items-center gap-1.5 shadow-xs transition-all cursor-pointer ${
-                  lastPackedReceipt
-                    ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 active:scale-95'
-                    : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
-                }`}
-                title={lastPackedReceipt ? `Cetak ulang resi pesanan terakhir (${lastPackedReceipt.orderId || lastPackedReceipt.referenceNumber})` : 'Belum ada order yang diselesaikan'}
-              >
-                <Printer className="w-3.5 h-3.5 text-amber-600" />
-                <span>Print Again</span>
-                {lastPackedReceipt && (
-                  <span className="max-w-[80px] truncate text-[10px] font-mono font-normal opacity-75 hidden md:inline">
-                    ({lastPackedReceipt.orderId || lastPackedReceipt.referenceNumber})
-                  </span>
-                )}
-              </button>
-              <label className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1.5 rounded-md cursor-pointer select-none transition-colors">
-                <input
-                  type="checkbox"
-                  checked={autoPrintReceipt}
-                  onChange={e => setAutoPrintReceipt(e.target.checked)}
-                  className="w-3.5 h-3.5 text-emerald-600 rounded cursor-pointer accent-emerald-600"
-                />
-                <Printer className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Auto-Cetak Resi</span>
-              </label>
-              {SERVER_SCAN_ENABLED && (
-                <button type="button" onClick={handleRecoverDelivery}
-                  disabled={!deliveryTask || deliveryBusy}
-                  className="px-3 py-1.5 text-xs font-bold rounded-md border border-slate-300 disabled:opacity-50">
-                  Pulihkan sesi packing
-                </button>
-              )}
-              {deliveryActiveOrder && (
-                <button
-                  type="button"
-                  onClick={handleCancelDelivery}
-                  className="px-3 py-1.5 text-xs font-bold rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-                  title="Batalkan atau ganti keranjang yang sedang dibuka"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>Ganti Keranjang</span>
-                </button>
-              )}
-              <button
-                onClick={() => handleCompleteDelivery()}
-                disabled={deliveryBusy || !deliveryReady || !deliveryActiveOrder || !deliveryActiveOrder.isSorted}
-                className={`px-4 py-1.5 text-xs font-bold rounded-md flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-                  deliveryActiveOrder && deliveryActiveOrder.isSorted
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Selesai Packing</span>
-              </button>
-            </div>
-
-            {/* Notification alert (DIPERBESAR JIKA ERROR KARENA TANPA SPEAKER) */}
-            {deliveryNotification && (
-              deliveryNotification.type === 'error' ? (
-                <div
-                  role="alert"
-                  className="wms-scan-error-alert w-full bg-rose-600 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 text-white border-4 border-rose-950 rounded-xl p-3.5 sm:p-4 shadow-2xl animate-bounce flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="wms-scan-error-badge w-10 h-10 rounded-full bg-white text-rose-600 flex items-center justify-center font-black text-xl shrink-0 shadow-lg ring-4 ring-rose-300">
-                      ✕
-                    </div>
-                    <div>
-                      <div className="wms-scan-error-title text-[11px] font-black uppercase tracking-wider text-rose-100 flex items-center gap-1.5">
-                        <span className="wms-scan-error-dot w-2 h-2 rounded-full bg-white animate-ping"></span>
-                        PERINGATAN SALAH SCAN PACKING (CEK VISUAL):
-                      </div>
-                      <div className="wms-scan-error-message text-sm sm:text-base md:text-lg font-black text-white leading-tight drop-shadow-sm mt-0.5">
-                        {deliveryNotification.message}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryNotification(null)}
-                    className="wms-scan-error-close px-3 py-1.5 bg-black/40 hover:bg-black/60 text-white font-bold rounded-lg text-xs cursor-pointer shrink-0 transition-colors border border-white/20"
-                    title="Tutup Peringatan"
-                  >
-                    TUTUP (✕)
-                  </button>
-                </div>
-              ) : (
-                <div
-                  className={`wms-scan-status-banner w-full text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-lg flex items-center justify-between shadow-sm ${
-                    deliveryNotification.type === 'success'
-                      ? 'is-success bg-emerald-500 text-white border-2 border-emerald-600'
-                      : 'is-info bg-blue-600 text-white border-2 border-blue-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{deliveryNotification.type === 'success' ? '✓' : 'ℹ'}</span>
-                    <span>{deliveryNotification.message}</span>
-                  </div>
-                  <button type="button" onClick={() => setDeliveryNotification(null)} className="text-white hover:text-slate-200 cursor-pointer p-1">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )
-            )}
-          </div>
-
-          {/* Summary Bar */}
-          <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 font-semibold">
-            <div className="flex flex-wrap items-center gap-4">
-              <span>Baris barang: <b className="text-sky-600">{deliveryActiveOrder ? deliveryActiveOrder.items.length : 0}</b> baris;</span>
-              <span>Jumlah total: <b className="text-sky-600">{deliveryActiveOrder ? deliveryActiveOrder.totalQty : 0}</b> pcs;</span>
-              <span>Keranjang sortir: <b className={`font-mono ${deliveryActiveOrder?.isSorted ? 'text-emerald-600' : 'text-rose-600 font-black'}`}>{deliveryActiveOrder?.basketNumber || '--'}{deliveryActiveOrder && !deliveryActiveOrder.isSorted ? ' ⚠ (KERANJANG INDUK / BELUM DISORTIR)' : ''}</b> ;</span>
-              <span>Picker: <b className="text-slate-900">{deliveryActiveOrder?.pickingBy || deliveryActiveOrder?.pickedBy || '--'}</b> ;</span>
-              <span>Toko: <b className="text-slate-900">{deliveryActiveOrder?.shopName || '--'}</b> ;</span>
-            </div>
-          </div>
-
-          {/* Warning Banner if keranjang induk is loaded */}
-          {deliveryActiveOrder && !deliveryActiveOrder.isSorted && (
-            <div role="alert" className="wms-inline-danger-banner bg-rose-50 border-2 border-rose-400 p-3.5 rounded-lg flex items-center justify-between gap-3 text-rose-900 animate-pulse">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-                <div className="text-xs sm:text-sm">
-                  <strong>PERINGATAN: Keranjang "{deliveryActiveOrder.basketNumber}" adalah Keranjang Induk Picker!</strong>
-                  <p className="text-xs text-rose-700 mt-0.5">Pesanan ini belum melalui Meja Sortir (Tahap 2). Silakan keluarkan keranjang ini dan bawa ke Meja Sortir terlebih dahulu.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleCancelDelivery}
-                className="wms-inline-danger-btn px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-md text-xs cursor-pointer shrink-0 transition-colors"
-              >
-                Keluarkan Keranjang
-              </button>
-            </div>
-          )}
-
-          {/* Red Bold Order Note (Exact Mabang Catatan order:) */}
-          <div className="bg-rose-50 border border-rose-200 p-3 rounded-lg flex items-start gap-2">
-            <span className="text-[#D32F2F] font-black text-sm shrink-0">Catatan order:</span>
-            <span className="text-[#D32F2F] font-bold text-xs sm:text-sm">
-              {deliveryActiveOrder?.notes || 'Tidak ada catatan khusus dari pembeli (Kemasan standar).'}
-            </span>
-          </div>
-
-          {/* Table of delivery items */}
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-            {!deliveryActiveOrder ? (
-              <div className="py-16 text-center text-slate-400 space-y-2">
-                <div className="w-14 h-14 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-300">
-                  <Package className="w-8 h-8" />
-                </div>
-                <p className="text-sm font-bold text-slate-500">Menunggu keranjang untuk dikemas</p>
-                <p className="text-xs text-slate-400 font-mono">Pindai kode keranjang untuk memulai pemeriksaan </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
-                      <th className="p-3 w-14 text-center">Gambar</th>
-                      <th className="p-3">SKU / Kode asal / Lokasi / Nama</th>
-                      <th className="p-3 text-center">SKU platform / Varian / Jumlah</th>
-                      <th className="p-3 text-center">Sudah / Belum diperiksa</th>
-                      <th className="p-3 text-center">Tindakan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {deliveryActiveOrder.items.map(item => {
-                      const inspected = deliveryScannedCounts[item.id] || 0;
-                      const isComplete = inspected >= item.qty;
-                      const barcode = getBarcodeForSku(item.skuId);
-
-                      return (
-                        <tr key={item.id} className={isComplete ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
-                          <td className="p-3 text-center">
-                            <div className="w-9 h-9 mx-auto rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-[9px] font-bold text-slate-400 uppercase">
-                              {item.skuId.slice(0, 3)}
-                            </div>
-                          </td>
-                          <td className="p-3 space-y-0.5">
-                            <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                              <span className="inline-flex items-center gap-1 font-mono">
-                                <span>{item.skuId}</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleCopyText(item.skuId, `pack-${item.id}`, e)}
-                                  title="Salin SKU ID"
-                                  aria-label={`Salin SKU ${item.skuId}`}
-                                  className="p-1 hover:bg-slate-200 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer inline-flex items-center justify-center"
-                                >
-                                  {copiedKey === `pack-${item.id}` ? (
-                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              </span>
-                              {barcode && (
-                                <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-mono">
-                                  {barcode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-slate-600 font-medium">{item.skuName}</div>
-                            <div className="text-[11px] text-amber-700 font-bold">
-                              Bin: {item.location} • Exp: {item.expiredDate || '-'}
-                            </div>
-                          </td>
-                          <td className="p-3 text-center font-bold text-slate-800">
-                            <div>Standar</div>
-                            <div className="text-sky-700 font-mono text-sm">{item.qty} pcs</div>
-                          </td>
-                          <td className="p-3 text-center">
-                            <div className="text-sm font-black">
-                              <span className={isComplete ? 'text-emerald-600' : 'text-amber-600'}>
-                                {inspected}
-                              </span>
-                              <span className="text-slate-400"> / {item.qty}</span>
-                            </div>
-                            <div className="text-[10px] font-bold mt-0.5">
-                              {isComplete ? (
-                                <span className="wms-status-success text-emerald-700">✓ Sudah Diperiksa</span>
-                              ) : (
-                                <span className="text-amber-600">Menunggu pemindaian</span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="p-3 text-center">
-                            <button
-                              type="button"
-                              disabled={isComplete}
-                              onClick={() => {
-                                if (isComplete || !deliveryActiveOrder || deliveryBusyRef.current) return;
-                                const nextCounts = { ...deliveryScannedCounts, [item.id]: (deliveryScannedCounts[item.id] || 0) + 1 };
-                                setDeliveryScannedCounts(nextCounts);
-                                playBuzzer(true);
-                                speakVoice(`Validasi ${item.skuId}`);
-                                const allPacked = deliveryActiveOrder.items.every(it => (nextCounts[it.id] || 0) >= it.qty);
-                                if (allPacked) {
-                                  setDeliveryNotification({ 
-                                    type: 'success', 
-                                    message: '✓ Seluruh barang lengkap (100%)! Silakan masukkan berat paket, lalu tekan Enter untuk cetak resi.' 
-                                  });
-                                  speakVoice('Semua barang lengkap. Masukkan berat paket lalu tekan Enter.');
-                                  setTimeout(() => {
-                                    lastWeightFocusTimeRef.current = Date.now();
-                                    deliveryWeightInputRef.current?.focus();
-                                    deliveryWeightInputRef.current?.select();
-                                  }, 150);
-                                } else {
-                                  setDeliveryNotification({ type: 'success', message: `✓ Validasi ${item.skuId}: ${nextCounts[item.id]}/${item.qty} pcs.` });
-                                }
-                              }}
-                              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                                isComplete
-                                  ? 'bg-emerald-100 text-emerald-700 cursor-default'
-                                  : 'bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95'
-                              }`}
-                            >
-                              {isComplete ? '✓ Valid' : '+1 Validasi'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Two-Column Informasi order Box (Exact Mabang) */}
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4 space-y-3">
-            <h3 className="text-xs font-bold text-slate-700 border-b border-slate-200 pb-2">
-              Informasi order
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Left Box: Cyan/Sky Tinted */}
-              <div className="bg-[#EBF7FC] border border-[#C5E9F7] p-4 rounded-lg space-y-2 text-xs">
-                <div>
-                  <span className="font-extrabold text-[#006699] text-base block">
-                    Toko: {deliveryActiveOrder?.shopName || 'Toko Online'}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-black text-[#006699] text-sm block">
-                    Bahan kemasan: Polymailer Plastik Tebal / Bubble Wrap 3 Lapis
-                  </span>
-                </div>
-                <div className="pt-1 text-[#004466]">
-                  <span className="font-bold">Nomor order: </span>
-                  <span className="font-mono font-bold">{deliveryActiveOrder?.referenceNumber || '--'}</span>
-                </div>
-                <div className="text-[#004466]">
-                  <span className="font-bold">Platform / Resi : </span>
-                  <span className="font-mono font-bold">{deliveryActiveOrder?.orderId || '--'}</span>
-                </div>
-              </div>
-
-              {/* Right Box: Green Tinted */}
-              <div className="bg-[#EBF7EB] border border-[#C7ECC7] p-4 rounded-lg space-y-1.5 text-xs text-[#1E5C1E]">
-                <div>
-                  <span className="font-bold">Nama: </span>
-                  <span className="font-extrabold text-sm">{deliveryActiveOrder?.customerName || '--'}</span>
-                </div>
-                <div>
-                  <span className="font-bold">Alamat: </span>
-                  <span>{deliveryActiveOrder?.customerAddress || '--'}</span>
-                </div>
-                <div>
-                  <span className="font-bold">Telepon: </span>
-                  <span className="font-mono">{deliveryActiveOrder?.customerPhone || '--'}</span>
-                </div>
-                <div>
-                  <span className="font-bold">Kota / Wilayah: </span>
-                  <span>--</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <MabangDeliveryScreen
+          autoPrintReceipt={autoPrintReceipt}
+          copiedKey={copiedKey}
+          deliveryActiveOrder={deliveryActiveOrder}
+          deliveryBasketInput={deliveryBasketInput}
+          deliveryBasketInputRef={deliveryBasketInputRef}
+          deliveryBusy={deliveryBusy}
+          deliveryBusyRef={deliveryBusyRef}
+          deliveryNotification={deliveryNotification}
+          deliveryProductInput={deliveryProductInput}
+          deliveryProductRef={deliveryProductRef}
+          deliveryReady={deliveryReady}
+          deliveryScannedCounts={deliveryScannedCounts}
+          deliveryTask={deliveryTask}
+          deliveryWeight={deliveryWeight}
+          deliveryWeightInputRef={deliveryWeightInputRef}
+          handleCancelDelivery={handleCancelDelivery}
+          handleCompleteDelivery={handleCompleteDelivery}
+          handleCopyText={handleCopyText}
+          handleDeliveryScanProduct={handleDeliveryScanProduct}
+          handleLoadDeliveryBasket={handleLoadDeliveryBasket}
+          handlePrintAgain={handlePrintAgain}
+          handleRecoverDelivery={handleRecoverDelivery}
+          handleWeightSubmit={handleWeightSubmit}
+          lastPackedReceipt={lastPackedReceipt}
+          lastWeightFocusTimeRef={lastWeightFocusTimeRef}
+          playBuzzer={playBuzzer}
+          setAutoPrintReceipt={setAutoPrintReceipt}
+          setDeliveryBasketInput={setDeliveryBasketInput}
+          setDeliveryNotification={setDeliveryNotification}
+          setDeliveryProductInput={setDeliveryProductInput}
+          setDeliveryScannedCounts={setDeliveryScannedCounts}
+          setDeliveryWeight={setDeliveryWeight}
+          speakVoice={speakVoice}
+        />
       )}
 
       {isBasketLabelModalOpen && (

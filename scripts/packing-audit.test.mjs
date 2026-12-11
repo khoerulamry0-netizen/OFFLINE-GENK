@@ -1,12 +1,13 @@
+import { componentSource } from './component-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import { hasExactPackingCounts, hasSavedSorting, scanServerUnavailable, serverScanValidationAvailable } from '../src/utils/packingValidation.ts';
 
-const source = readFileSync(new URL('../src/components/MabangWmsOutbound.tsx', import.meta.url), 'utf8');
+const source = componentSource('MabangWmsOutbound');
 const tree = ts.createSourceFile('MabangWmsOutbound.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const bulkSource = readFileSync(new URL('../src/components/BulkOutbound.tsx', import.meta.url), 'utf8');
+const bulkSource = componentSource('BulkOutbound');
 const bulkTree = ts.createSourceFile('BulkOutbound.tsx', bulkSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const historySource = readFileSync(new URL('../src/components/HistoryOrder.tsx', import.meta.url), 'utf8');
 const historyTree = ts.createSourceFile('HistoryOrder.tsx', historySource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

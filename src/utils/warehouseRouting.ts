@@ -202,3 +202,6 @@ export function describeRouteConfig(config?: WarehousePickingRouteConfig): strin
   }
   return 'Rute Standar';
 }
+
+/** Picking-route rank of a location (lower is visited first). */
+export const getLocationRank = (loc: string, config?: WarehousePickingRouteConfig): number => getWarehouseRouteScore(loc, config);

@@ -1,10 +1,11 @@
+import { componentSource } from './component-source.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const css=readFileSync(new URL('../src/index.css',import.meta.url),'utf8');
 const shell=readFileSync(new URL('../src/components/AppShell.tsx',import.meta.url),'utf8');
-const outbound=readFileSync(new URL('../src/components/MabangWmsOutbound.tsx',import.meta.url),'utf8');
+const outbound=componentSource('MabangWmsOutbound');
 
 test('every accent overrides theme variables directly on the body',()=>{
  for(const accent of ['default','blue','green','yellow','pink','orange','purple','black','custom']){
