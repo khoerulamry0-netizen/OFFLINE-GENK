@@ -24,7 +24,8 @@
     "supabase:local:seed": "node --import tsx scripts/seed-local.mjs",
     "supabase:local:recover-documents": "node --import tsx scripts/recover-local-seed-documents.mjs",
     "start": "tsx server.ts",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "backup:drill": "node scripts/backup-restore-drill.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",

@@ -26,3 +26,7 @@ backup/
 .DS_Store
 !.env.example
 .vercel
+
+# Local backup copies and drill reports (contain branch data; never commit)
+/output/backups/
+/output/backup-drills/
