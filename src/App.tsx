@@ -1205,7 +1205,7 @@ export default function App() {
   const handleBatchImportCatalog = async (
     items: Omit<CatalogItem, 'id'>[],
     mode: 'merge' | 'replace'
-  ): Promise<{ success: boolean; catalogSavedCount: number; stockSyncedCount: number; stockSyncError?: string }> => {
+  ): Promise<{ success: boolean; catalogSavedCount: number; stockSyncedCount: number; stockSyncError?: string; errorMessage?: string }> => {
     try {
       setIsSyncingNow(true);
       if (isSupabaseConfigured && supabase) {
@@ -1309,6 +1309,7 @@ export default function App() {
         success: false,
         catalogSavedCount: 0,
         stockSyncedCount: 0,
+        errorMessage: error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error ?? ''),
       };
     }
   };

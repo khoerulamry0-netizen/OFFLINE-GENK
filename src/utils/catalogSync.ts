@@ -277,9 +277,11 @@ export function parseCatalogSheetRows(
     const rawCtnVal = pickFieldByAliases(row, CTN_HEADER_ALIASES);
     const rawInnerVal = pickFieldByAliases(row, INNER_HEADER_ALIASES);
     const rawPrice = pickFieldByAliases(row, PRICE_HEADER_ALIASES);
-    const priceText = String(rawPrice ?? '').trim();
+    const priceText = String(rawPrice ?? '').trim().replace(/^rp\.?\s*/i, '').replace(/\s+/g, '');
     const sellingPrice = typeof rawPrice === 'number' ? rawPrice
-      : priceText === '' ? undefined
+      : priceText === '' || priceText === '-' ? undefined
+      : /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(priceText) ? Number(priceText.replace(/\./g, '').replace(',', '.'))
+      : /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(priceText) ? Number(priceText.replace(/,/g, ''))
       : /^\d+(?:[.,]\d+)?$/.test(priceText) ? Number(priceText.replace(',', '.')) : NaN;
     const invalidPrice = sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0);
     const minText = String(pickFieldByAliases(row, MIN_STOCK_HEADER_ALIASES) ?? '').trim().replace(/[\s.,]/g, '');

@@ -61,7 +61,7 @@ interface ProductCatalogProps {
   onBatchImportCatalog: (
     items: Omit<CatalogItem, 'id'>[],
     mode: 'merge' | 'replace'
-  ) => Promise<{ success: boolean; catalogSavedCount: number; stockSyncedCount: number; stockSyncError?: string }>;
+  ) => Promise<{ success: boolean; catalogSavedCount: number; stockSyncedCount: number; stockSyncError?: string; errorMessage?: string }>;
   onSyncStockToCatalog: () => Promise<{
     addedCount: number;
     updatedCatalogCount: number;
@@ -732,8 +732,14 @@ export default function ProductCatalog({
       minStock: item.minStock
     }));
 
-    const result = await onBatchImportCatalog(itemsToImport, importMode);
-    setIsProcessingImport(false);
+    let result: Awaited<ReturnType<typeof onBatchImportCatalog>>;
+    try {
+      result = await onBatchImportCatalog(itemsToImport, importMode);
+    } catch (error) {
+      result = { success: false, catalogSavedCount: 0, stockSyncedCount: 0, errorMessage: error instanceof Error ? error.message : String(error) };
+    } finally {
+      setIsProcessingImport(false);
+    }
 
     if (result.success) {
       const stockSummary = result.stockSyncedCount > 0
@@ -771,7 +777,7 @@ export default function ProductCatalog({
       setCatalogConfirmModal({
         isOpen: true,
         title: 'Gagal Import Katalog',
-        message: 'Gagal meng-import data katalog. Silakan periksa koneksi atau format data lalu coba lagi.',
+        message: 'Gagal meng-import data katalog.' + (result.errorMessage ? '\n\nPenyebab dari sistem: ' + result.errorMessage : ' Silakan periksa koneksi atau format data lalu coba lagi.') + '\n\nKirim screenshot pesan ini ke admin WMS jika masih gagal.',
         warningType: 'danger',
         confirmText: 'OK, Coba Lagi',
         showCancel: false,
