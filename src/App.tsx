@@ -196,10 +196,12 @@ export default function App() {
       const oldMap = new Map<string, Warehouse>(oldWarehouses.map(w => [w.id, w]));
       const newMap = new Map<string, Warehouse>(updated.map(w => [w.id, w]));
       const batchOp = writeBatch(db);
+      // Compare business fields only: server revision metadata differs on every snapshot and must not count as a change.
+      const comparable = (w: Warehouse) => JSON.stringify(Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('__wms_')).sort(([a], [b]) => a.localeCompare(b))));
 
       for (const [id, newItem] of newMap.entries()) {
         const oldItem = oldMap.get(id);
-        if (!oldItem || JSON.stringify(newItem) !== JSON.stringify(oldItem)) {
+        if (!oldItem || comparable(newItem) !== comparable(oldItem)) {
           batchOp.set(doc(db, 'warehouses', id), newItem);
         }
       }
@@ -337,6 +339,7 @@ export default function App() {
   const returnHistoryRef = useRef<ReturnItem[]>([]);
   const batchesRef = useRef<BatchRecord[]>([]);
   const warehousesRef = useRef<Warehouse[]>([]);
+  const centralWarehouseSeededRef = useRef(false);
   const transfersRef = useRef<InterWarehouseTransfer[]>([]);
 
   // Cross-tab Broadcast Channel helper for 0ms multi-window synchronization
@@ -598,8 +601,13 @@ export default function App() {
       subscribe<Warehouse>('warehouses', (items) => {
         const normalized = ensureCentralWarehouse(items);
         setWarehouses(normalized);
-        if (!isShippingOnly && !isInboundOperator && !items.some(w => w.isCentral || (w.id || '').toUpperCase() === 'WH-CENTRAL')) {
-          saveWarehousesState(normalized);
+        // A new database has no central warehouse document yet: write only that one document, once per session.
+        // Never rewrite the whole list here and never retrigger the subscriptions on failure (that caused a write loop).
+        if (!isShippingOnly && !isInboundOperator && !centralWarehouseSeededRef.current && !items.some(w => w.isCentral || (w.id || '').toUpperCase() === 'WH-CENTRAL')) {
+          centralWarehouseSeededRef.current = true;
+          const seed = writeBatch(db);
+          seed.set(doc(db, 'warehouses', DEFAULT_CENTRAL_WAREHOUSE.id), DEFAULT_CENTRAL_WAREHOUSE);
+          seed.commit().catch(error => console.warn('Gudang Pusat belum tersimpan di server:', error));
         }
       });
       if (!lightweightOperator && !isShippingOnly && !isInboundOperator) {
