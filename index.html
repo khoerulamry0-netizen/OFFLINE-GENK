@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('trueblue_wms_theme') === 'dark' ? 'dark' : 'light';
+        const accent = localStorage.getItem('trueblue_wms_accent') || 'blue';
+        document.documentElement.dataset.accent = accent;
+        if (accent === 'custom') document.documentElement.style.setProperty('--custom-accent', localStorage.getItem('trueblue_wms_custom_accent') || '#2f6feb');
+      } catch {
+        document.documentElement.dataset.theme = 'light';
+        document.documentElement.dataset.accent = 'blue';
+      }
+    </script>
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="TKS WMS untuk pengelolaan stok, penerimaan, pengiriman, audit, dan mutasi gudang secara real-time." />
+    <meta property="og:title" content="TKS WMS" />
+    <meta property="og:description" content="Pengelolaan stok, penerimaan, pengiriman, audit, dan mutasi gudang secara real-time." />
+    <link rel="icon" type="image/png" href="/tks-wms-logo.png" />
+    <link rel="apple-touch-icon" href="/tks-wms-logo.png" />
+    <title>TKS WMS</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

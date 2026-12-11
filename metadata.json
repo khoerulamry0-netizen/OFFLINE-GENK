@@ -1,0 +1,7 @@
+{
+  "name": "TKS WMS",
+  "description": "Sistem pengelolaan stok, penerimaan, pengiriman, audit, dan mutasi gudang secara real-time.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

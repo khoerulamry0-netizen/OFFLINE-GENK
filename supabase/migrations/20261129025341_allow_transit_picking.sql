@@ -1,0 +1,10 @@
+create or replace function wms_private.stock_pickable(p jsonb) returns boolean language plpgsql stable set search_path='' as $$
+declare ed text=lower(trim(coalesce(p->>'expiredDate',''))); d date;parts text[];
+begin
+ if lower(coalesce(p->>'status',''))~'(damage|rusak|expired|kedaluwarsa|hold|karantina|quarantine)' or lower(coalesce(p->>'location',''))~'(karantina|quarantine|hold|damage|rusak|expired|staging|buffer|urban)' or (lower(coalesce(p->>'location','')) like '%transit%' and lower(trim(coalesce(p->>'location',''))) <> 'transit') or regexp_replace(upper(coalesce(p->>'location','')),'[-_[:space:]]','','g') like '%ZONE1%' then return false;end if;
+ if ed in ('','-','--','no expired','no ed','no_expired','noed') then return true;end if;
+ if ed~'^\d{1,2}/\d{1,2}/\d{4}$' then parts=string_to_array(ed,'/');d=make_date(parts[3]::int,parts[2]::int,parts[1]::int);
+ elsif ed~'^\d{4}-\d{2}-\d{2}$' then d=ed::date;else return false;end if;
+ return d>(now() at time zone 'Asia/Jakarta')::date;
+ exception when others then return false;
+end;$$;
