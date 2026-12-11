@@ -32,7 +32,7 @@ export default function InvitePassword({ inviteToken }: { inviteToken: string })
 
   return <main className="min-h-screen grid place-items-center bg-slate-950 text-white p-6">
     <form onSubmit={submit} className="grid gap-4 w-full max-w-sm">
-      <h1 className="text-2xl font-bold">Aktifkan akun TKS WMS</h1>
+      <h1 className="text-2xl font-bold">Aktifkan akun OFFLINE DIVISION WMS</h1>
       <label>Password baru (minimal 12 karakter)<input className="block w-full rounded bg-white text-black p-2" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
       <label>Ulangi password<input className="block w-full rounded bg-white text-black p-2" name="repeat" type="password" autoComplete="new-password" required /></label>
       {error && <p role="alert">{error}</p>}

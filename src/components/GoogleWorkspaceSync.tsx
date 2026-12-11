@@ -217,7 +217,7 @@ export default function GoogleWorkspaceSync({
     setStatusMsg(null);
     try {
       const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const title = `TKS WMS Backup - ${dateStr}`;
+      const title = `OFFLINE DIVISION WMS Backup - ${dateStr}`;
 
       const response = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets`,

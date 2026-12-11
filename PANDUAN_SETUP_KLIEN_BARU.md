@@ -1,6 +1,6 @@
 # 🚀 Panduan Setup WMS untuk Perusahaan / Klien Baru
 
-Panduan ini berisi langkah-langkah praktis dan cepat untuk menduplikasi TrueBlue WMS ke perusahaan baru dengan database mandiri yang bersih (0 data).
+Panduan ini berisi langkah-langkah praktis dan cepat untuk menduplikasi OFFLINE DIVISION WMS ke perusahaan baru dengan database mandiri yang bersih (0 data).
 
 ---
 

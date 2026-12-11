@@ -27,7 +27,7 @@ export default function BrandingModal({
 
   const handleReset = () => {
     setLogoUrl('');
-    setBrandName('TKS WMS');
+    setBrandName('OFFLINE DIVISION WMS');
     setSubBrandName('SUPERMARKET & DC');
     setImageError(false);
   };
@@ -78,7 +78,7 @@ export default function BrandingModal({
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors font-mono"
             />
             <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-              💡 Masukkan tautan langsung file gambar (berformat <strong>.png</strong>, <strong>.svg</strong>, <strong>.jpg</strong>, atau <strong>.webp</strong>). Kosongkan input ini jika ingin kembali menggunakan logo vektor asli TKS WMS.
+              💡 Masukkan tautan langsung file gambar (berformat <strong>.png</strong>, <strong>.svg</strong>, <strong>.jpg</strong>, atau <strong>.webp</strong>). Kosongkan input ini jika ingin kembali menggunakan logo vektor asli OFFLINE DIVISION WMS.
             </p>
           </div>
 
@@ -91,7 +91,7 @@ export default function BrandingModal({
                 type="text"
                 value={brandName}
                 onChange={(e) => setBrandName(e.target.value)}
-                placeholder="TKS WMS"
+                placeholder="OFFLINE DIVISION WMS"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors uppercase font-bold"
               />
             </div>
@@ -132,7 +132,7 @@ export default function BrandingModal({
               </div>
               <div className="min-w-0 flex-1">
                 <h4 className="text-sm font-black text-white uppercase tracking-wider truncate leading-tight">
-                  {brandName || 'TKS WMS'}
+                  {brandName || 'OFFLINE DIVISION WMS'}
                 </h4>
                 <p className="text-[10px] text-blue-400 font-bold uppercase tracking-widest mt-0.5 truncate leading-tight">
                   {subBrandName || 'CLOUD SYSTEM WMS'}

@@ -7,12 +7,12 @@ if (-not (Test-Path $codeExe)) {
 $wsh = New-Object -ComObject WScript.Shell
 
 # Shortcut Buka di VS Code
-$s = $wsh.CreateShortcut("$desktop\TKS WMS - Buka di VS Code.lnk")
+$s = $wsh.CreateShortcut("$desktop\OFFLINE DIVISION WMS - Buka di VS Code.lnk")
 $s.TargetPath = $codeExe
 $s.Arguments = "`"$project`""
 $s.WorkingDirectory = $project
 $s.IconLocation = "$codeExe,0"
-$s.Description = "Buka Proyek TKS WMS di Visual Studio Code"
+$s.Description = "Buka Proyek OFFLINE DIVISION WMS di Visual Studio Code"
 $s.Save()
 
-Write-Output "VS Code Shortcut created on Desktop: $desktop\TKS WMS - Buka di VS Code.lnk"
+Write-Output "VS Code Shortcut created on Desktop: $desktop\OFFLINE DIVISION WMS - Buka di VS Code.lnk"

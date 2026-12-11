@@ -370,7 +370,7 @@ export const id = {
   'receipt.totalItems': 'TOTAL ISI PAKET:',
 
   // Login Screen
-  'login.title': 'Akses Sistem TKS WMS',
+  'login.title': 'Akses Sistem OFFLINE DIVISION WMS',
   'login.subtitle': 'Masuk dengan akun operator Supabase yang sudah diundang.',
   'login.brandTag': 'WAREHOUSE OPERATION',
   'login.brandDesc': 'Sistem pengelolaan stok gudang supermarket modern: kontrol persediaan sembako & FMCG, pelacakan tanggal kadaluarsa FEFO, inbound penerimaan supplier, dan order gerai toko secara real-time.',

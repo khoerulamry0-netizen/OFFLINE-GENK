@@ -496,7 +496,7 @@ export default function BatchDashboard({
       <body>
         <div class="header">
           <div style="float: right; text-align: right;">
-            <span style="font-size: 14px; font-weight: 800;">TKS WMS</span><br>
+            <span style="font-size: 14px; font-weight: 800;">OFFLINE DIVISION WMS</span><br>
             <span style="color: #64748b; font-size: 10px;">Cetak: ${new Date().toLocaleString('id-ID')}</span>
           </div>
           <h1 class="title">SURAT JALAN & TANDA TERIMA ORDER</h1>

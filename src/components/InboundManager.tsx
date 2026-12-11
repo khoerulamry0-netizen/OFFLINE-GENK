@@ -739,7 +739,7 @@ export default function InboundManager({
     worksheet['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 14 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'TEMPLATE_INBOUND');
-    XLSX.writeFile(workbook, 'Template_Inbound_Upload_TKS.xlsx');
+    XLSX.writeFile(workbook, 'Template_Inbound_Upload_OD.xlsx');
   };
 
   const handleDownloadTemplateCsv = () => {

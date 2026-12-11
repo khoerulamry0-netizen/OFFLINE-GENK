@@ -1,4 +1,4 @@
-# TKS WMS
+# OFFLINE DIVISION WMS
 
 Satu aplikasi WMS yang menggabungkan alur stok, FEFO, inbound, outbound, picking dan packing Mabang, batch, transfer gudang, retur, stock opname, label, dan analitik dari empat arsip yang diberikan.
 

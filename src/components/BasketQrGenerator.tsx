@@ -777,7 +777,7 @@ export default function BasketQrGenerator({
                                 PNG
                               </button>
                               <span className="text-slate-400">|</span>
-                              <span className="text-[8px] text-slate-600 font-sans">TKS WMS</span>
+                              <span className="text-[8px] text-slate-600 font-sans">OFFLINE DIVISION WMS</span>
                             </div>
                           </div>
                         </div>

@@ -2338,7 +2338,7 @@ export default function SubWarehouseManager({
                   <Boxes className="h-8 w-8 text-slate-950" />
                   <div>
                     <h2 className="text-base font-black text-slate-950 tracking-tight">
-                      TKS WMS
+                      OFFLINE DIVISION WMS
                     </h2>
                     <p className="text-[11px] text-slate-600">
                       Central DC & Multi-Warehouse Logistics Network

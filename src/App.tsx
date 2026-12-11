@@ -2829,7 +2829,7 @@ export default function App() {
         <div className="absolute bottom-1/4 right-1/4 translate-x-1/2 translate-y-1/2 w-96 h-96 rounded-full bg-teal-500/10 blur-3xl pointer-events-none"></div>
         <div className="text-center space-y-4 z-10">
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500 mx-auto mb-2"></div>
-          <p className="text-sm font-semibold tracking-wide text-emerald-400 uppercase">TKS WMS</p>
+          <p className="text-sm font-semibold tracking-wide text-emerald-400 uppercase">OFFLINE DIVISION WMS</p>
           <p className="text-xs text-slate-400">{t('login.connecting')}</p>
         </div>
       </div>
@@ -3455,8 +3455,8 @@ export default function App() {
 
       {/* Humble Footer */}
       <footer className="blues-footer">
-        <p>© 2026 TKS WMS — Copyright by KHOERUL AMRI. All rights reserved.</p>
-        <p>Warehouse operation · TKS</p>
+        <p>© 2026 OFFLINE DIVISION WMS — Copyright by KHOERUL AMRI. All rights reserved.</p>
+        <p>Warehouse operation · OFFLINE DIVISION</p>
       </footer>
     </AppShell>
   );

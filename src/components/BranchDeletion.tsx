@@ -72,20 +72,20 @@ export default function BranchDeletion({branch,onClose,onDeleted}:{branch?:Branc
     const p=plan.parts[i];
     setDownloadProgress(`${i+1}/${plan.parts.length+1}: Mengunduh ${p.label}...`);
     const partData = await rpc(`export:${p.part}`,branch.id,plan.plan_id);
-    saveBlob(`TKS-hapus-cabang-${branch.id}-${p.filename}`,partData);
+    saveBlob(`OD-hapus-cabang-${branch.id}-${p.filename}`,partData);
     await new Promise(r=>setTimeout(r,600));
    }
    setDownloadProgress(`${plan.parts.length+1}/${plan.parts.length+1}: Membuat manifest terverifikasi...`);
    const manifest = await rpc('export:manifest',branch.id,plan.plan_id);
    setPlan(prev=>prev?{...prev,sha256:manifest.sha256,parts:manifest.parts}:null);
-   saveBlob(`TKS-hapus-cabang-${branch.id}-manifest.json`,manifest);
+   saveBlob(`OD-hapus-cabang-${branch.id}-manifest.json`,manifest);
    setDownloadProgress(null);
    setBackup(manifest as BackupFile);
    setNotice(`Berhasil mengunduh ${plan.parts.length+1} file backup cabang ${branch.id}. Simpan semua file di lokasi aman, lalu pilih kembali seluruh file untuk verifikasi.`);
   }else{
    const value=await rpc('export',branch.id,plan.plan_id) as BackupFile;
    setBackup(value);
-   saveBlob(`TKS-hapus-cabang-${branch.id}-${plan.plan_id}.json`,value);
+   saveBlob(`OD-hapus-cabang-${branch.id}-${plan.plan_id}.json`,value);
    setNotice('File diunduh. Simpan salinan kedua, lalu pilih kembali file yang sama.');
   }
  });

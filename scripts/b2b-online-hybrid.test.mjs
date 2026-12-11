@@ -133,7 +133,7 @@ test('navigation, role access, HYBRID quick outbound, and branding contracts are
     assert.match(shell, new RegExp(`id:\\s*'${id}'`));
   }
   assert.match(shell, /Shipping/);
-  assert.match(shell, /TKS/);
+  assert.match(shell, /OFFLINE DIVISION/);
   assert.doesNotMatch(shell, /WMS Demo/i);
 
   assert.match(app, /handleAssignOrderType/);

@@ -343,7 +343,7 @@ export default function InventoryReconciliation({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                Rekonsiliasi Stok (Mabang ERP vs TKS WMS)
+                Rekonsiliasi Stok (Mabang ERP vs OFFLINE DIVISION WMS)
               </h1>
               <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />

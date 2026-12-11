@@ -78,7 +78,7 @@ async function start() {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')));
   }
-  app.listen(port, listenHost(productionRuntime), () => console.log(`TKS WMS listening on ${port}`));
+  app.listen(port, listenHost(productionRuntime), () => console.log(`OFFLINE DIVISION WMS listening on ${port}`));
 }
 
 void start();

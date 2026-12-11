@@ -372,7 +372,7 @@ export const en: Record<TranslationKey, string> = {
   'receipt.totalItems': 'TOTAL PACKAGE ITEMS:',
 
   // Login Screen
-  'login.title': 'TKS WMS System Access',
+  'login.title': 'OFFLINE DIVISION WMS System Access',
   'login.subtitle': 'Sign in with your invited Supabase operator account.',
   'login.brandTag': 'WAREHOUSE OPERATION',
   'login.brandDesc': 'Modern supermarket warehouse inventory system: control FMCG & groceries inventory, FEFO expiry date tracking, supplier inbound receiving, and real-time store orders.',

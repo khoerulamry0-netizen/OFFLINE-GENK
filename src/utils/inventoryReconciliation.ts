@@ -277,7 +277,7 @@ export function parseErpTable(
 
 /**
  * Core Reconciliation Engine:
- * Compares Mabang ERP data against TKS WMS Good and Damage physical stock.
+ * Compares Mabang ERP data against OFFLINE DIVISION WMS Good and Damage physical stock.
  * Fully read-only, non-destructive, and guarantees zero side effects on physical inventory.
  */
 export function reconcileInventory(
@@ -486,28 +486,28 @@ export function reconcileInventory(
     if (erp && erp.isDuplicate && !allowAggregateDuplicateErp) {
       status = 'NEEDS_REVIEW';
       if (!wms && erpQty > 0) {
-        issues.push('Tidak ditemukan dalam stok fisik TKS WMS');
+        issues.push('Tidak ditemukan dalam stok fisik OFFLINE DIVISION WMS');
       }
     } else if (hasCriticalRowError || hasMismatchIssue) {
       status = 'NEEDS_REVIEW';
       if (!wms && erp && erpQty > 0) {
-        issues.push('Tidak ditemukan dalam stok fisik TKS WMS');
+        issues.push('Tidak ditemukan dalam stok fisik OFFLINE DIVISION WMS');
       }
     } else if (!wms && erp) {
       if (erpQty === 0) {
-        // ERP stock is 0 and SKU has no active physical stock in TKS WMS (0 = 0)
+        // ERP stock is 0 and SKU has no active physical stock in OFFLINE DIVISION WMS (0 = 0)
         status = 'MATCH';
       } else {
-        // In ERP file with stock > 0, but not found in TKS WMS
+        // In ERP file with stock > 0, but not found in OFFLINE DIVISION WMS
         status = 'ERP_ONLY';
-        issues.push('Tidak ditemukan dalam stok fisik TKS WMS');
+        issues.push('Tidak ditemukan dalam stok fisik OFFLINE DIVISION WMS');
       }
     } else if (wms && !erp) {
       if (wmsTotalQty === 0) {
         // WMS only holds a 0-qty record and SKU is absent from ERP (0 = 0)
         status = 'MATCH';
       } else {
-        // In TKS WMS with stock > 0, but not found in ERP file
+        // In OFFLINE DIVISION WMS with stock > 0, but not found in ERP file
         status = 'WMS_ONLY';
         issues.push('Tidak tercantum dalam file Mabang ERP');
       }
@@ -618,7 +618,7 @@ export function exportReconciliationToExcel(
 
   // Sheet 1: Executive KPI Summary
   const summaryAoa: unknown[][] = [
-    ['TKS WMS — LAPORAN REKONSILIASI STOK (ERP VS WMS)'],
+    ['OFFLINE DIVISION WMS — LAPORAN REKONSILIASI STOK (ERP VS WMS)'],
     ['Waktu Laporan:', createdAt],
     ['Cabang Operasional:', branchId],
     ['Cakupan Gudang:', warehouseId === 'ALL' ? 'Semua Gudang' : warehouseId],
@@ -637,7 +637,7 @@ export function exportReconciliationToExcel(
     [''],
     ['TOTAL UNIT FISIK'],
     ['Total Unit Mabang ERP:', summary.totalErpUnits],
-    ['Total Unit TKS WMS:', summary.totalWmsUnits],
+    ['Total Unit OFFLINE DIVISION WMS:', summary.totalWmsUnits],
     ['Total WMS Good (Layak):', summary.totalWmsGoodUnits],
     ['Total WMS Damage (Rusak):', summary.totalWmsDamageUnits],
     ['Total WMS Lainnya (Expired/Karantina):', summary.totalWmsOtherUnits],

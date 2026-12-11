@@ -232,7 +232,7 @@ export default function ActivityConsole({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `TKS_Exception_${branch}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `OD_Exception_${branch}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

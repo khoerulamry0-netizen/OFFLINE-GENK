@@ -68,7 +68,7 @@ export default function ShippingReceiptModal({
   const senderBranch = order?.branchId || getActiveBranch();
   const [sender, setSender] = useState<{ branch: string; name: string; phone: string }>({
     branch: senderBranch,
-    name: 'TKS WMS',
+    name: 'OFFLINE DIVISION WMS',
     phone: '-'
   });
   const [senderError, setSenderError] = useState('');
@@ -93,7 +93,7 @@ export default function ShippingReceiptModal({
         if (live && data) {
           setSender({
             branch: senderBranch,
-            name: data.sender_name?.trim() || 'TKS WMS',
+            name: data.sender_name?.trim() || 'OFFLINE DIVISION WMS',
             phone: data.sender_phone?.trim() || '-'
           });
         }
@@ -101,7 +101,7 @@ export default function ShippingReceiptModal({
         if (live) {
           setSender({
             branch: senderBranch,
-            name: 'TKS WMS',
+            name: 'OFFLINE DIVISION WMS',
             phone: '-'
           });
         }
@@ -250,7 +250,7 @@ export default function ShippingReceiptModal({
   // Plaintext Receipt for copying / downloading
   const generateReceiptText = () => {
     let text = `========================================\n`;
-    text += `LEMBAR 1: RESI PENGIRIMAN TKS WMS\n`;
+    text += `LEMBAR 1: RESI PENGIRIMAN OFFLINE DIVISION WMS\n`;
     text += `----------------------------------------\n`;
     text += `Dear      : ${resolvedCustomer}\n`;
     text += `Order id  : ${resolvedOrderId}\n\n`;
@@ -351,7 +351,7 @@ export default function ShippingReceiptModal({
         <!DOCTYPE html>
         <html>
         <head>
-          <title>Cetak Resi TKS WMS - ${resolvedOrderId}</title>
+          <title>Cetak Resi OFFLINE DIVISION WMS - ${resolvedOrderId}</title>
           <style>
             @page {
               size: 4in 6in;
@@ -489,7 +489,7 @@ export default function ShippingReceiptModal({
             </div>
             <div>
               <h3 className="font-extrabold text-white text-sm uppercase tracking-wider flex items-center gap-2 flex-wrap">
-                <span>Cetak Label Resi TKS WMS</span>
+                <span>Cetak Label Resi OFFLINE DIVISION WMS</span>
                 {autoCloseSeconds !== null && (
                   <span className="text-[10px] bg-rose-500/15 text-rose-300 border border-rose-500/25 px-2 py-0.5 rounded-full font-bold animate-pulse">
                     Auto-tutup dalam {autoCloseSeconds}s

@@ -93,7 +93,7 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
       ? ` (Part ${grnDoc.header.partialPartNumber})`
       : ''
   }`;
-  const logoUrl = `${window.location.origin}/tks-wms-logo.png`;
+  const logoUrl = `${window.location.origin}/wms-logo.png`;
 
   const handlePrintPdf = () => {
     const existing = window.document.getElementById('grn-print-iframe');
@@ -314,8 +314,8 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
   <div class="sheet">
     <div class="company-header">
       <div class="company-logo">
-        <img src="${escapeHtml(logoUrl)}" alt="TKS" onerror="this.style.display='none'" />
-        <span class="company-logo-text">TKS</span>
+        <img src="${escapeHtml(logoUrl)}" alt="OFFLINE DIVISION" onerror="this.style.display='none'" />
+        <span class="company-logo-text">OFFLINE DIVISION</span>
       </div>
       <div class="company-info">
         <h1>PT. TIRTA KUMALA SARI</h1>
@@ -478,8 +478,8 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
           {/* Header */}
           <div className="relative flex items-center justify-center min-h-[56px] mb-3">
             <div className="absolute left-0 top-0 flex items-center gap-2">
-              <img src="/tks-wms-logo.png" alt="TKS" className="h-11 w-auto object-contain" />
-              <span className="text-xl font-black tracking-wide text-slate-900">TKS</span>
+              <img src="/wms-logo.png" alt="OFFLINE DIVISION" className="h-11 w-auto object-contain" />
+              <span className="text-xl font-black tracking-wide text-slate-900">OFFLINE DIVISION</span>
             </div>
             <div className="text-center">
               <div className="text-sm font-extrabold tracking-wide">PT. TIRTA KUMALA SARI</div>

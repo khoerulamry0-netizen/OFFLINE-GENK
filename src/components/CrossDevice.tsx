@@ -53,7 +53,7 @@ export default function CrossDevice({ currentUser, dbStatus = 'offline' }: Cross
         <div className="rounded-2xl border border-slate-800 bg-[#11141B] p-5 flex flex-col items-center text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-900 text-emerald-400"><Smartphone className="w-6 h-6" /></div>
           <h3 className="text-sm font-bold text-white">Pindai untuk membuka</h3>
-          {qrCode ? <img src={qrCode} alt="QR tautan TKS WMS" className="my-4 h-48 w-48 rounded-xl bg-white p-2" /> : <div className="my-4 flex h-48 w-48 items-center justify-center rounded-xl border border-slate-800 text-xs text-slate-500">QR belum tersedia</div>}
+          {qrCode ? <img src={qrCode} alt="QR tautan OFFLINE DIVISION WMS" className="my-4 h-48 w-48 rounded-xl bg-white p-2" /> : <div className="my-4 flex h-48 w-48 items-center justify-center rounded-xl border border-slate-800 text-xs text-slate-500">QR belum tersedia</div>}
           <button onClick={() => void copyUrl()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400">
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'Tautan tersalin' : 'Salin tautan'}
           </button>

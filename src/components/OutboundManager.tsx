@@ -391,7 +391,7 @@ export default function OutboundManager({
     ];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'TEMPLATE_OUTBOUND');
-    XLSX.writeFile(workbook, 'Template_Outbound_Upload_TKS.xlsx');
+    XLSX.writeFile(workbook, 'Template_Outbound_Upload_OD.xlsx');
   };
 
   const handleOutboundFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {

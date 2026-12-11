@@ -77,11 +77,11 @@ export default function LoginScreen({
               {/* Brand Presentation Section */}
               <div className="md:col-span-5 space-y-6 text-center md:text-left">
                 <div className="inline-flex p-1">
-                  <img src="/tks-wms-logo.png" alt="Logo TKS WMS" className="w-40 h-40 sm:w-44 sm:h-44 object-contain drop-shadow-xl" />
+                  <img src="/wms-logo.png" alt="Logo OFFLINE DIVISION WMS" className="w-40 h-40 sm:w-44 sm:h-44 object-contain drop-shadow-xl" />
                 </div>
                 <div>
                   <h1 className="text-3xl font-black text-white tracking-wider leading-tight uppercase font-sans">
-                    TKS WMS
+                    OFFLINE DIVISION WMS
                     <span className="text-emerald-400 block text-lg font-bold tracking-widest mt-1">{t('login.brandTag')}</span>
                   </h1>
                   <p className="text-slate-400 text-xs mt-3 leading-relaxed">
@@ -216,14 +216,14 @@ export default function LoginScreen({
                 </form>
     
                 <div className="mt-6 pt-4 border-t border-slate-800/80 text-center text-[11px] text-slate-400">
-                  <p>© 2026 TKS WMS · Copyright by <strong className="text-emerald-400 font-bold">KHOERUL AMRI</strong>. All rights reserved.</p>
+                  <p>© 2026 OFFLINE DIVISION WMS · Copyright by <strong className="text-emerald-400 font-bold">KHOERUL AMRI</strong>. All rights reserved.</p>
                 </div>
               </div>
             </div>
     
             {/* Footer login */}
             <footer className="mt-8 text-center text-xs text-slate-500 z-10">
-              <p>© 2026 TKS WMS — Copyright by KHOERUL AMRI. All rights reserved.</p>
+              <p>© 2026 OFFLINE DIVISION WMS — Copyright by KHOERUL AMRI. All rights reserved.</p>
             </footer>
           </div>
   );
