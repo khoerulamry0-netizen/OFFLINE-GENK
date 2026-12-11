@@ -26,6 +26,7 @@ export const en: Record<TranslationKey, string> = {
   'nav.b2bHistory': 'B2B Order History',
   'nav.b2bProductivity': 'B2B Productivity',
   'nav.erpIntegration': 'ERP Integration',
+  'nav.stockAccuracy': 'Stock Accuracy',
   'nav.onlineInput': 'Input Online Orders',
   'nav.onlinePicking': 'Online Picking',
   'nav.onlineSorting': 'Basket Sorting',

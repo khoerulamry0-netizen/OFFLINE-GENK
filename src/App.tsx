@@ -19,6 +19,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import MinStockAlertPanel from './components/MinStockAlertPanel';
 import OutboundProductivityReport from './components/OutboundProductivityReport';
 const ErpIntegration = React.lazy(() => import('./components/ErpIntegration'));
+const StockAccuracyReport = React.lazy(() => import('./components/StockAccuracyReport'));
 import { StockItem, OutboundItem, DccLog, UserAccount, PhysicalAuditItem, CatalogItem, ReturnItem, BatchRecord, Warehouse, InterWarehouseTransfer, BranchOperationType, ChannelOperationType } from './types';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, handleSupabaseError, OperationType, processReturnQc, fetchAccessibleBranches, fetchBranchCatalog, fetchBranchOperationType, type QuerySnapshot } from './supabase';
 import { supabase, isSupabaseConfigured } from './supabase';
@@ -3943,6 +3944,12 @@ export default function App() {
           {activeTab === 'erp-integration' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
             <motion.div key="erp-integration" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.15 }}>
               <ErpIntegration />
+            </motion.div>
+          )}
+
+          {activeTab === 'stock-accuracy' && (
+            <motion.div key="stock-accuracy" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.15 }}>
+              <StockAccuracyReport audits={audits} catalog={catalog} stock={stock} warehouses={warehouses} />
             </motion.div>
           )}
 

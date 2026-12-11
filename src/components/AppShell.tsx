@@ -52,7 +52,8 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
        { id: 'bulk-transfer', label: t('nav.warehouseTransfer'), icon: ArrowLeftRight, roles: [...management, 'Viewer'] },
        { id: 'count-barang', label: 'Count Barang', icon: ClipboardList, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'daily-cycle-count', label: t('nav.stockOpname'), icon: Calendar, roles: [...management, 'Viewer', 'Operator Opname'] },
-       { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] }
+       { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] },
+       { id: 'stock-accuracy', label: t('nav.stockAccuracy'), icon: ClipboardCheck, roles: [...management, 'Viewer'] }
      ]
    },
    ...(showB2b ? [{
