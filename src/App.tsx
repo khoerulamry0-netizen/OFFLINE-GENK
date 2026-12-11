@@ -18,6 +18,7 @@ import { applyUiTheme, nextUiTheme, readUiTheme, UI_THEME_KEY, type UiTheme } fr
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import MinStockAlertPanel from './components/MinStockAlertPanel';
 import OutboundProductivityReport from './components/OutboundProductivityReport';
+const ErpIntegration = React.lazy(() => import('./components/ErpIntegration'));
 import { StockItem, OutboundItem, DccLog, UserAccount, PhysicalAuditItem, CatalogItem, ReturnItem, BatchRecord, Warehouse, InterWarehouseTransfer, BranchOperationType, ChannelOperationType } from './types';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, handleSupabaseError, OperationType, processReturnQc, fetchAccessibleBranches, fetchBranchCatalog, fetchBranchOperationType, type QuerySnapshot } from './supabase';
 import { supabase, isSupabaseConfigured } from './supabase';
@@ -1146,7 +1147,8 @@ export default function App() {
         qtyCtnSize: newItem.qtyCtnSize,
         qtyInnerSize: newItem.qtyInnerSize,
         sellingPrice: newItem.sellingPrice ?? null,
-        ...(newItem.minStock ? { minStock: newItem.minStock } : {})
+        ...(newItem.minStock ? { minStock: newItem.minStock } : {}),
+        ...(newItem.bundleComponents?.length ? { bundleComponents: newItem.bundleComponents } : {})
       };
       await setDoc(doc(db, 'catalog', docId), itemToSave);
       const nextCatalog = [...catalogRef.current.filter(c => normalizeSkuKey(c.skuId) !== docId), itemToSave];
@@ -1265,7 +1267,9 @@ export default function App() {
           ...(() => {
             const nextMin = item.minStock === undefined ? currentMap.get(docId)?.minStock ?? null : item.minStock;
             return nextMin ? { minStock: nextMin } : {};
-          })()
+          })(),
+          // Bundle definitions are edited in the form only; imports keep them.
+          ...(currentMap.get(docId)?.bundleComponents?.length ? { bundleComponents: currentMap.get(docId)!.bundleComponents } : {})
         });
       });
 
@@ -1586,7 +1590,7 @@ export default function App() {
     }
 
     if (role === 'Viewer') {
-      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'picker-hub') {
+      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'picker-hub') {
         setActiveTab('dashboard');
         return;
       }
@@ -3933,6 +3937,12 @@ export default function App() {
                 currentTheme={theme}
               />
               </>}
+            </motion.div>
+          )}
+
+          {activeTab === 'erp-integration' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="erp-integration" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.15 }}>
+              <ErpIntegration />
             </motion.div>
           )}
 

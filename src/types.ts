@@ -98,6 +98,10 @@ export interface OutboundItem {
   orderSource?: string;
   orderTypeAssignedAt?: string;
   orderTypeAssignedBy?: string;
+  /** Bundle SKU this component line was expanded from. */
+  bundleSkuId?: string;
+  /** Number of bundles ordered on the original line. */
+  bundleQty?: number;
 }
 
 export type BranchOperationType = 'B2B' | 'ONLINE' | 'HYBRID';
@@ -198,6 +202,8 @@ export interface CatalogItem {
   qtyInnerSize: number;
   /** Reorder point in pcs; alert when free stock drops below it. */
   minStock?: number | null;
+  /** Virtual bundle: ordering 1 of this SKU picks these components instead. */
+  bundleComponents?: Array<{ skuId: string; qty: number }> | null;
 }
 
 export interface ReturnItem {

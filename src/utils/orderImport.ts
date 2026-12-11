@@ -24,6 +24,8 @@ export type ImportLine = {
   minEd?: string;
   requestEd?: string;
   excelEdRule?: EdRule;
+  bundleSkuId?: string;
+  bundleQty?: number;
   errors: string[];
 };
 

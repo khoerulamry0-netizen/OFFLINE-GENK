@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { CatalogItem, StockItem } from '../types';
+import { formatBundleSpec, isBundleItem, parseBundleSpec, validateBundleComponents } from '../utils/bundles';
 import { calculatePackQuantities, formatNumber, getProductPackSizes } from '../utils/calculations';
 import { getProductBrand, getBarcodeForSku, BARCODE_MAP } from '../data/barcodeMap';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -98,6 +99,7 @@ export default function ProductCatalog({
   const [brandInput, setBrandInput] = useState('');
   const [sellingPriceInput, setSellingPriceInput] = useState('');
   const [minStockInput, setMinStockInput] = useState('');
+  const [bundleInput, setBundleInput] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
   const [qtyCtnInput, setQtyCtnInput] = useState('144');
   const [qtyInnerInput, setQtyInnerInput] = useState('12');
@@ -296,6 +298,7 @@ export default function ProductCatalog({
     setBrandInput('');
     setSellingPriceInput('');
     setMinStockInput('');
+    setBundleInput('');
     setBarcodeInput('');
     setQtyCtnInput('144');
     setQtyInnerInput('12');
@@ -312,6 +315,7 @@ export default function ProductCatalog({
     setBrandInput(getProductBrand(item.skuId, item.skuName, item.brand));
     setSellingPriceInput(item.sellingPrice == null ? '' : String(item.sellingPrice));
     setMinStockInput(item.minStock ? String(item.minStock) : '');
+    setBundleInput(formatBundleSpec(item.bundleComponents));
     setBarcodeInput(getBarcodeForSku(item.skuId, item.barcode));
     setQtyCtnInput(String(item.qtyCtnSize));
     setQtyInnerInput(String(item.qtyInnerSize));
@@ -346,6 +350,16 @@ export default function ProductCatalog({
       return;
     }
     const minStock = minStockNum > 0 ? minStockNum : null;
+    const bundleParsed = parseBundleSpec(bundleInput);
+    const bundleErrors = [
+      ...bundleParsed.errors,
+      ...validateBundleComponents(trimmedSkuId, bundleParsed.components, catalog),
+    ];
+    if (bundleErrors.length) {
+      setFormError('Komponen bundle: ' + bundleErrors.join(' '));
+      return;
+    }
+    const bundleComponents = bundleParsed.components.length ? bundleParsed.components : null;
 
     if (!trimmedSkuId) {
       setFormError('SKU ID tidak boleh kosong.');
@@ -379,7 +393,8 @@ export default function ProductCatalog({
         qtyCtnSize: ctnVal,
         qtyInnerSize: innerVal,
         sellingPrice,
-        minStock
+        minStock,
+        bundleComponents
       });
 
       if (success) {
@@ -396,7 +411,8 @@ export default function ProductCatalog({
         qtyCtnSize: ctnVal,
         qtyInnerSize: innerVal,
         sellingPrice,
-        minStock
+        minStock,
+        bundleComponents
       });
 
       if (success) {
@@ -542,6 +558,7 @@ export default function ProductCatalog({
         'QTY INNER (PCS)': item.qtyInnerSize,
         'Harga Jual (Rp)': item.sellingPrice ?? '',
         'STOK MINIMUM (PCS)': item.minStock ?? '',
+        'KOMPONEN BUNDLE': formatBundleSpec(item.bundleComponents),
         'TOTAL STOK SISTEM (PCS)': totalQtyPcs,
         'STOK KARTON (CTN)': splits.qtyCtn,
         'STOK INNER (BOX)': splits.qtyInner,
@@ -1110,6 +1127,11 @@ export default function ProductCatalog({
                       <td className="py-3.5 px-4 font-semibold text-slate-200">
                         <div className="flex items-center flex-wrap gap-2">
                           <span>{item.skuName}</span>
+                          {isBundleItem(item) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-500/15 border border-violet-500/30 text-[9px] font-bold text-violet-300" title={'Isi paket: ' + formatBundleSpec(item.bundleComponents)}>
+                              📦 Bundle: {formatBundleSpec(item.bundleComponents)}
+                            </span>
+                          )}
                           {isPlaceholderSkuName(item.skuId, item.skuName) && (
                             <span
                               className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-bold text-amber-300"
@@ -1337,6 +1359,18 @@ export default function ProductCatalog({
                   onChange={(e) => setMinStockInput(e.target.value)}
                   className="mt-1.5 w-full px-3 py-2 text-xs bg-[#161B25] border border-slate-850 rounded-xl text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
+              </label>
+
+              <label className="block text-[10px] font-bold text-slate-400 uppercase">
+                Komponen Bundle · isi jika SKU ini paket (order paket otomatis dipecah jadi komponen)
+                <textarea
+                  rows={2}
+                  placeholder="Kosong = bukan bundle. Contoh: SKU-SABUN x2, SKU-SAMPO x1"
+                  value={bundleInput}
+                  onChange={(e) => setBundleInput(e.target.value)}
+                  className="mt-1.5 w-full px-3 py-2 text-xs font-mono bg-[#161B25] border border-slate-850 rounded-xl text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+                <span className="mt-1 block normal-case font-normal text-slate-500">Jumlah per 1 paket. Stok paket tidak disimpan; yang dipick dan dipotong adalah stok komponennya.</span>
               </label>
 
               {/* Pack Sizes */}

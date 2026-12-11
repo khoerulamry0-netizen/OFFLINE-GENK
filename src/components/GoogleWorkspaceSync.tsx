@@ -747,13 +747,15 @@ export default function GoogleWorkspaceSync({
 
         // Keep the minimum stock set in WMS; the sheet has no column for it.
         const keptMin = catalog.find(c => (c.id || c.skuId).toUpperCase() === skuId.toUpperCase())?.minStock;
+        const keptBundle = catalog.find(c => (c.id || c.skuId).toUpperCase() === skuId.toUpperCase())?.bundleComponents;
         importedCatalog.push({
           id: skuId.toUpperCase(),
           skuId,
           skuName,
           qtyCtnSize,
           qtyInnerSize,
-          ...(keptMin ? { minStock: keptMin } : {})
+          ...(keptMin ? { minStock: keptMin } : {}),
+          ...(keptBundle?.length ? { bundleComponents: keptBundle } : {})
         });
       }
 

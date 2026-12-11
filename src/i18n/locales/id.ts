@@ -23,6 +23,7 @@ export const id = {
   'nav.b2bPacking': 'Validasi Packing B2B',
   'nav.b2bHistory': 'Riwayat Order B2B',
   'nav.b2bProductivity': 'Produktivitas B2B',
+  'nav.erpIntegration': 'Integrasi ERP',
   'nav.onlineInput': 'Input Order Online',
   'nav.onlinePicking': 'Picking Online',
   'nav.onlineSorting': 'Sorting Basket',

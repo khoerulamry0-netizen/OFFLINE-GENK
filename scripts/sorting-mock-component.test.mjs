@@ -58,6 +58,8 @@ test('real React sorting component completes batch and refuses reload without re
     await flush(async () => { app = await server.ssrLoadModule('/main.tsx'); });
     await flush(() => input('Pindai keranjang induk (contoh GB-01)...', 'MOCK-BATCH'));
     await flush(() => button('Muat Order').click());
+    // Loading orders focuses the Kode Packer field after 100 ms; let that settle first.
+    await flush(() => new Promise(resolve => setTimeout(resolve, 150)));
     // Packer prefix is empty by default now; bind child baskets A1..An before scanning.
     await flush(() => input('Kosong (Manual)', 'A'));
     await flush(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Setel (A1-')).click());
@@ -77,6 +79,8 @@ test('real React sorting component completes batch and refuses reload without re
     await flush(() => app.mockRoot.render(createElement(app.MockPage)));
     assert.match(document.body.textContent, /2\/2 pcs/);
     await flush(() => button('Pulihkan sesi').click());
+    // Restoring the session moves focus on a short timer; let it settle.
+    await flush(() => new Promise(resolve => setTimeout(resolve, 150)));
     await scan('DEV-BC-002');
     assert.match(document.body.textContent, /Masukkan ke Keranjang: A2/);
     assert.match(document.body.textContent, /Terpilih: A2/);

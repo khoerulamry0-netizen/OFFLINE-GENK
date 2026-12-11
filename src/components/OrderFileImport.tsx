@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Upload, Download, CheckCircle, Calendar } from 'lucide-react';
-import type { ChannelOperationType, StockItem, OutboundItem } from '../types';
+import type { CatalogItem, ChannelOperationType, StockItem, OutboundItem } from '../types';
+import { buildBundleMap, expandBundleRows } from '../utils/bundles';
 import { collection, db, doc, getDocs, getActiveBranch, supabase, writeBatch } from '../supabase';
 import {
   parseOrderTable,
@@ -34,6 +35,7 @@ export default function OrderFileImport({
   customerProfiles = [],
   onOpenCustomerEdProfiles,
   onCompleteImportedDirect,
+  catalog = [],
 }: {
   stock: StockItem[];
   orderHistory: OutboundItem[];
@@ -43,6 +45,8 @@ export default function OrderFileImport({
   onOpenCustomerEdProfiles?: () => void;
   /** Completes freshly imported Pending orders at once (stock deducted, no picking/packing). */
   onCompleteImportedDirect?: (referenceNumbers: string[]) => Promise<boolean>;
+  /** Used to expand virtual bundle SKUs into their components. */
+  catalog?: CatalogItem[];
 }) {
   // Same meaning as the manual form's Draft checkbox; remembered per browser.
   const [importAsDraft, setImportAsDraftState] = useState<boolean>(() => {
@@ -158,7 +162,8 @@ export default function OrderFileImport({
         throw new Error('File mengandung formula. Salin sebagai nilai terlebih dahulu.');
       }
       const table = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: true });
-      setLines(parseOrderTable(table));
+      // Bundle SKUs are replaced by their components before stock allocation.
+      setLines(expandBundleRows(parseOrderTable(table), buildBundleMap(catalog)));
       setFilename(file.name);
     } catch (e: any) {
       setError(e.message || 'File tidak dapat dibaca.');
@@ -245,6 +250,7 @@ export default function OrderFileImport({
             noPo: l.noPo,
             batchNumber: l.batchNumber || (l.reuseCancelled ? references.get(l.orderNumber.toUpperCase())! : l.orderNumber),
             skuId: l.skuId,
+            ...(l.bundleSkuId ? { bundleSkuId: l.bundleSkuId, bundleQty: l.bundleQty } : {}),
             skuName: a.stock.skuName,
             expiredDate: a.stock.expiredDate,
             location: a.stock.location,
@@ -514,11 +520,11 @@ export default function OrderFileImport({
               </thead>
               <tbody>
                 {plan.map(l => (
-                  <tr key={l.row} className="border-t border-slate-800 align-top">
+                  <tr key={`${l.row}-${l.skuId}`} className="border-t border-slate-800 align-top">
                     <td className="p-2">{l.row}</td>
                     <td className="p-2">{l.orderNumber}</td>
                     <td className="p-2 whitespace-nowrap font-mono">{l.noPo || '—'}</td>
-                    <td className="p-2 whitespace-nowrap font-mono">{l.skuId}</td>
+                    <td className="p-2 whitespace-nowrap font-mono">{l.skuId}{l.bundleSkuId && <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-[9px] font-bold text-violet-700" title={`Komponen dari bundle ${l.bundleSkuId} × ${l.bundleQty}`}>📦 {l.bundleSkuId} ×{l.bundleQty}</span>}</td>
                     <td className="p-2">{l.qty}</td>
                     <td className="p-2">{l.customerName || '—'}</td>
                     <td className="p-2 min-w-[200px] whitespace-pre-wrap">

@@ -78,6 +78,7 @@ import HistoryOrder from './HistoryOrder';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import { nextPackingBoxNumber } from '../utils/orderReceipt';
 import OrderFileImport from './OrderFileImport';
+import { buildBundleMap, expandBundleLine } from '../utils/bundles';
 import { OrderAgeBadge, OrderAgeSummary } from './OrderAgeBadge';
 import DeliveryProofBar from './DeliveryProofBar';
 import BatchPickingModal from './BatchPickingModal';
@@ -126,6 +127,9 @@ interface ParsedRow {
   appliedEdRule?: EdRule;
   hasSkuOverride?: boolean;
   alternativeEds?: AvailableEdBucket[];
+  /** Set when this row is a component of a bundle line. */
+  bundleSkuId?: string;
+  bundleQty?: number;
   allocatedLines: {
     location: string;
     expiredDate: string;
@@ -1236,7 +1240,27 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       .filter(item => (item.warehouseId || 'WH-CENTRAL').toUpperCase() === activeWh)
       .filter(item => isStockPickable(item));
 
-    const lines = text.split('\n');
+    // Bundle SKUs are replaced by their component lines before allocation.
+    const bundleMap = buildBundleMap(catalog);
+    const entries: { text: string; bundleSkuId?: string; bundleQty?: number; sourceText?: string }[] = [];
+    text.split('\n').forEach(raw => {
+      const t = raw.trim();
+      if (!t) return;
+      if (bundleMap.size) {
+        const p = t.split(/[\t,;]+/).map(x => x.trim()).filter(Boolean);
+        const fp = p.length >= 2 ? p : t.split(/\s+/).map(x => x.trim()).filter(Boolean);
+        const bundleSku = fp.length >= 2 ? (findSkuId(fp[0]) || fp[0]).toUpperCase() : '';
+        const bundleQty = fp.length >= 2 ? parseInt(fp[1], 10) : NaN;
+        if (bundleSku && bundleMap.has(bundleSku) && bundleQty > 0) {
+          expandBundleLine(bundleSku, bundleQty, bundleMap).forEach(l =>
+            entries.push({ text: `${l.skuId}\t${l.qty}`, bundleSkuId: bundleSku, bundleQty, sourceText: t })
+          );
+          return;
+        }
+      }
+      entries.push({ text: t });
+    });
+    const lines = entries.map(e => e.text);
     const newParsedRows: ParsedRow[] = [];
     // Clone allocatable stock pool filtered by warehouse
     const stockClone: StockItem[] = JSON.parse(JSON.stringify(poolForWh));
@@ -1349,6 +1373,16 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           qtyAllocated: a.qty,
         }))
       });
+    });
+
+    // Every entry yields exactly one row, so rows line up with entries.
+    newParsedRows.forEach((row, i) => {
+      const entry = entries[i];
+      if (entry?.bundleSkuId) {
+        row.bundleSkuId = entry.bundleSkuId;
+        row.bundleQty = entry.bundleQty;
+        row.originalText = `${entry.sourceText} → ${row.skuId} ${row.qty}`;
+      }
     });
 
     setParsedRows(newParsedRows);
@@ -1620,6 +1654,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           picked: !requirePacking,
           batchNumber: refNumber,
           warehouseId: targetWarehouseId,
+          ...(row.bundleSkuId ? { bundleSkuId: row.bundleSkuId, bundleQty: row.bundleQty } : {}),
           ...(channelMode ? {
             orderType: channelMode,
             orderSource: channelMode === 'ONLINE' ? 'MANUAL_ONLINE' : 'MANUAL_B2B',
@@ -1869,6 +1904,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           customerProfiles={customerEdProfiles}
           onOpenCustomerEdProfiles={() => setEdProfilesModalOpen(true)}
           onCompleteImportedDirect={onCompleteImportedDirect}
+          catalog={catalog}
         />
       )}
 
@@ -2255,6 +2291,11 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
                             {row.skuId}
                           </span>
                           <span className="text-slate-400 font-mono">Diminta: <strong className="text-white">{row.qty}</strong> pcs</span>
+                          {row.bundleSkuId && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-300 border border-violet-500/30" title="Baris ini komponen dari paket/bundle">
+                              📦 dari {row.bundleSkuId} × {row.bundleQty}
+                            </span>
+                          )}
                           {row.isValid && hasUnder24 && (
                             <span className="flex items-center gap-1 text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-extrabold px-1.5 py-0.5 rounded-md animate-pulse">
                               <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />

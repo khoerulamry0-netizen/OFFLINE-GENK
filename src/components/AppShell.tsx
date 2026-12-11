@@ -1,7 +1,7 @@
 import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, stockMonitoringOnly } from '../utils/stockMonitoringMode';
 import AccountSecurity from './AccountSecurity';
 import React, {useState,useEffect,useRef,useMemo} from 'react';
-import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw} from 'lucide-react';
+import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw,Link2} from 'lucide-react';
 import BranchPanel from './BranchPanel';
 import WriteStatus from './WriteStatus';
 import type {UiTheme} from '../utils/uiTheme';
@@ -85,7 +85,8 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
      group: t('nav.masterData'),
      items: [
        { id: 'catalog', label: t('nav.catalog'), icon: Database, roles: [...management, 'Viewer'] },
-       { id: 'users', label: t('nav.operators'), icon: Users, roles: management }
+       { id: 'users', label: t('nav.operators'), icon: Users, roles: management },
+       { id: 'erp-integration', label: t('nav.erpIntegration'), icon: Link2, roles: management }
      ]
    }
   ];

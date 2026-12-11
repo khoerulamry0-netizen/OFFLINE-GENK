@@ -73,6 +73,8 @@ test('baseline sorting routes scans automatically and keeps completion and error
     })));
     await flush(() => setInput('Pindai keranjang induk (contoh GB-01)...', 'MASTER'));
     await flush(() => button('Muat Order').click());
+    // Loading orders focuses the Kode Packer field after 100 ms; let that settle first.
+    await flush(() => new Promise(resolve => setTimeout(resolve, 150)));
     // Packer prefix is empty by default now; bind child baskets A1..An before scanning.
     await flush(() => setInput('Kosong (Manual)', 'A'));
     await flush(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Setel (A1-')).click());
