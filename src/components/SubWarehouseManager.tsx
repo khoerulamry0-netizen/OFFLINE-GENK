@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import LocationTransferManager from './LocationTransferManager';
+import { linesForLocation, sourceLocationSummary, transferConditionProblem } from '../utils/transferBulk';
 import { db } from '../supabase';
 import { writeBatch, doc } from '../supabase';
 
@@ -94,14 +95,7 @@ export default function SubWarehouseManager({
     return ensureCentralWarehouse(warehouses);
   }, [warehouses]);
 
-  // Otomatis sinkronisasi Gudang Pusat jika belum tercatat di database
-  React.useEffect(() => {
-    if (!warehouses || warehouses.length === 0) {
-      onUpdateWarehouses([DEFAULT_CENTRAL_WAREHOUSE]);
-    } else if (!warehouses.some(w => w.isCentral || (w.id || '').toUpperCase() === 'WH-CENTRAL')) {
-      onUpdateWarehouses(ensureCentralWarehouse(warehouses));
-    }
-  }, [warehouses, onUpdateWarehouses]);
+  // Gudang Pusat is written to the server once by App (see the warehouses subscription); not here.
 
   const [activeTab, setActiveTab] = useState<'location-transfer' | 'transfer' | 'warehouses' | 'matrix' | 'history'>('location-transfer');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
@@ -140,6 +134,8 @@ export default function SubWarehouseManager({
   const [transferDriverPhone, setTransferDriverPhone] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
   const [transferItems, setTransferItems] = useState<InterWarehouseTransferItem[]>([]);
+  const [bulkSourceLoc, setBulkSourceLoc] = useState('');
+  const [bulkTargetLoc, setBulkTargetLoc] = useState('');
 
   // Auto-select target warehouse different from source
   React.useEffect(() => {
@@ -239,6 +235,33 @@ export default function SubWarehouseManager({
       return itemWh === transferSourceWh.toUpperCase() && item.qty > 0;
     });
   }, [stock, transferSourceWh]);
+
+  const sourceLocations = useMemo(() => sourceLocationSummary(sourceStockItems), [sourceStockItems]);
+
+  // Add every lot of one source rack at once (free qty, i.e. minus stock reserved by pending orders).
+  const handleAddAllFromLocation = () => {
+    if (!bulkSourceLoc) { alert('Pilih lokasi asal terlebih dahulu.'); return; }
+    const target = bulkTargetLoc.trim().toUpperCase();
+    const summary = sourceLocations.find(l => l.location === bulkSourceLoc);
+    if (summary?.held && !target) {
+      alert('Stok di ' + bulkSourceLoc + ' berstatus DITAHAN (rusak/karantina/zona tahan). Isi "Lokasi tujuan" dengan lokasi tahan di gudang tujuan, mis. DAMAGE, agar barang tidak menjadi stok layak ambil.');
+      return;
+    }
+    const { lines, skippedReserved } = linesForLocation(sourceStockItems, bulkSourceLoc, getLockedStockSummary(orderHistory).byCanonicalId, transferItems, target || 'RACK-INBOUND');
+    if (lines.length === 0) {
+      alert(skippedReserved ? 'Semua lot di ' + bulkSourceLoc + ' sedang terkunci order yang menunggu picking.' : 'Semua lot di ' + bulkSourceLoc + ' sudah ada di daftar transfer.');
+      return;
+    }
+    setTransferItems([...transferItems, ...lines]);
+    if (skippedReserved) alert(lines.length + ' lot ditambahkan. ' + skippedReserved + ' lot dilewati karena seluruh qty-nya terkunci order yang menunggu picking.');
+  };
+
+  const handleApplyTargetToAll = () => {
+    const target = bulkTargetLoc.trim().toUpperCase();
+    if (!target) { alert('Isi lokasi tujuan terlebih dahulu.'); return; }
+    if (transferItems.length === 0) { alert('Daftar transfer masih kosong.'); return; }
+    setTransferItems(transferItems.map(item => ({ ...item, targetLocation: target })));
+  };
 
   // Free-text filter for the transfer SKU dropdown (SKU, name, location, expiry).
   const filterTransferStock = (query: string) => {
@@ -493,7 +516,7 @@ export default function SubWarehouseManager({
           expiredDate: stockItem.expiredDate,
           productionCode: stockItem.productionCode,
           sourceLocation: stockItem.location,
-          targetLocation: 'RACK-INBOUND',
+          targetLocation: bulkTargetLoc.trim().toUpperCase() || 'RACK-INBOUND',
           sourceStockId: stockItem.id,
           qty: inputTransferQty,
           qtyCtn: splits.qtyCtn,
@@ -572,6 +595,21 @@ export default function SubWarehouseManager({
         return;
       }
     }
+
+    const heldToPickable: string[] = [];
+    const pickableToHeld: string[] = [];
+    for (const tItem of transferItems) {
+      const src = stock[resolveSourceIndex(stock, tItem)];
+      const targetLoc = (tItem.targetLocation || 'RACK-INBOUND').trim().toUpperCase();
+      const problem = transferConditionProblem(src, targetLoc);
+      if (problem === 'HELD_TO_PICKABLE') heldToPickable.push(tItem.skuId + ' (' + tItem.sourceLocation + ' → ' + targetLoc + ')');
+      if (problem === 'PICKABLE_TO_HELD') pickableToHeld.push(tItem.skuId + ' (' + tItem.sourceLocation + ' → ' + targetLoc + ')');
+    }
+    if (heldToPickable.length) {
+      alert('Transfer dibatalkan: ' + heldToPickable.length + ' baris berisi stok DITAHAN (rusak/karantina/zona tahan) akan menjadi stok layak ambil di lokasi tujuan.\n' + heldToPickable.slice(0, 8).join('\n') + (heldToPickable.length > 8 ? '\n…' : '') + '\n\nGunakan lokasi tujuan tahan, mis. DAMAGE (isi "Lokasi tujuan" lalu klik "Terapkan ke semua baris").');
+      return;
+    }
+    if (pickableToHeld.length && !confirm(pickableToHeld.length + ' baris stok layak ambil akan dipindah ke lokasi TAHAN dan tidak bisa dipicking lagi:\n' + pickableToHeld.slice(0, 8).join('\n') + (pickableToHeld.length > 8 ? '\n…' : '') + '\n\nLanjutkan?')) return;
 
     const sourceWh = allWarehouses.find(w => w.id === transferSourceWh) || { name: transferSourceWh };
     const targetWh = allWarehouses.find(w => w.id === transferTargetWh) || { name: transferTargetWh };
@@ -1512,6 +1550,7 @@ export default function SubWarehouseManager({
                       setTransferItems([]);
                       setSelectedStockForTransfer('');
                       setTransferSkuSearch('');
+                      setBulkSourceLoc('');
                       if (transferTargetWh === newSource || !transferTargetWh) {
                         const otherWh = allWarehouses.find(w => w.id !== newSource);
                         if (otherWh) setTransferTargetWh(otherWh.id);
@@ -1673,6 +1712,58 @@ export default function SubWarehouseManager({
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Tambah</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bulk: whole rack at once */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end border-t border-slate-800/80 pt-3">
+                  <div className="sm:col-span-5">
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Pindahkan Semua dari Lokasi
+                    </label>
+                    <select
+                      value={bulkSourceLoc}
+                      onChange={e => setBulkSourceLoc(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="">-- Pilih lokasi asal ({sourceLocations.length} lokasi) --</option>
+                      {sourceLocations.map(l => (
+                        <option key={l.location} value={l.location}>
+                          {l.location} — {l.lots} lot · {formatNumber(l.qty)} pcs{l.held ? ' · DITAHAN' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Lokasi Tujuan
+                    </label>
+                    <input
+                      value={bulkTargetLoc}
+                      onChange={e => setBulkTargetLoc(e.target.value.toUpperCase())}
+                      placeholder="mis. DAMAGE"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      onClick={handleAddAllFromLocation}
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 active:scale-95"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Semua</span>
+                    </button>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      onClick={handleApplyTargetToAll}
+                      title="Pakai lokasi tujuan ini untuk semua baris di daftar"
+                      className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer"
+                    >
+                      Terapkan ke semua baris
                     </button>
                   </div>
                 </div>
