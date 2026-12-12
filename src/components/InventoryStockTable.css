@@ -8,6 +8,9 @@
  
  /* Header Kolom Global di Bagian Atas */
  .theme-citrus .trueblue-stock-table thead th {position:sticky;top:0;z-index:2;background:var(--stock-head)!important;color:var(--stock-secondary)!important;font-size:12px;letter-spacing:0;text-transform:none;padding:12px;border-top:1px solid var(--stock-line);border-bottom:1px solid var(--stock-line)!important;white-space:nowrap;}
+ .theme-citrus .trueblue-stock-table thead th {text-align:left;}
+ .theme-citrus .trueblue-stock-table thead th.stock-number {text-align:right;}
+ .theme-citrus .trueblue-stock-table .stock-meta-missing {font-style:normal;opacity:.7;}
  .theme-citrus .trueblue-stock-table thead th:first-child {border-left:1px solid var(--stock-line);border-top-left-radius:8px;}
  .theme-citrus .trueblue-stock-table thead th:last-child {border-right:1px solid var(--stock-line);border-top-right-radius:8px;}
 

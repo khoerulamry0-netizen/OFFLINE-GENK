@@ -46,16 +46,21 @@ export default function InventoryStockTable({ catalogMap, stock, summaryStock, m
         {groups.length === 0 && <tbody><tr><td colSpan={8} className="stock-empty">{t('stock.noMatch')}</td></tr></tbody>}
         {groups.map(group => {
           const item = group.items[0], total = totals.get(group.key)!;
+          const catalogItem = catalogMap.get(normalizeSkuKey(item.skuId));
+          const filled = (v?: string | null) => { const s = String(v ?? '').trim(); return s && s !== '-' ? s : ''; };
           const mappedBarcode = getBarcodeForSku(item.skuId);
-          const barcode = item.barcode || (mappedBarcode !== '-' ? mappedBarcode : '-');
-          const brand = item.brand || group.items.find(r => r.brand)?.brand || '-';
-          const sellingPrice = catalogMap.get(normalizeSkuKey(item.skuId))?.sellingPrice;
+          const barcode = filled(catalogItem?.barcode) || filled(item.barcode) || group.items.map(r => filled(r.barcode)).find(Boolean) || filled(mappedBarcode) || '-';
+          const brand = filled(catalogItem?.brand) || filled(item.brand) || group.items.map(r => filled(r.brand)).find(Boolean) || '-';
+          const sellingPrice = catalogItem?.sellingPrice;
+          // Many catalog names start with the SKU ID itself ("1019 Miraculous ..."); do not show it twice.
+          const skuPrefix = String(item.skuId || '').trim();
+          const displayName = skuPrefix && item.skuName?.startsWith(skuPrefix + ' ') ? item.skuName.slice(skuPrefix.length + 1).trim() || item.skuName : item.skuName;
           return <tbody key={group.key} className="stock-group-tbody" aria-label={`SKU ${item.skuId}`}>
             <tr className="stock-group-row"><th scope="rowgroup" colSpan={8} className="stock-group-heading">
               <div className="stock-group-layout">
                 <div className="stock-product">
-                  <button type="button" className="stock-product-link" title={t('stock.viewHistory')} onClick={() => onHistory(item)}><span>SKU {item.skuId}</span><strong>{item.skuName}</strong><History size={15}/></button>
-                  <div className="stock-product-meta"><span>Brand: {brand}</span><span>Barcode: {barcode}</span><span>{language === 'en' ? 'Selling price' : 'Harga Jual'}: <strong>{sellingPrice == null ? '?' : rupiah.format(sellingPrice)}</strong></span><span>{inventoryMovementLabel(getProductCategory(item.skuId, item.skuName), language)}</span></div>
+                  <button type="button" className="stock-product-link" title={t('stock.viewHistory')} onClick={() => onHistory(item)}><span>SKU {item.skuId}</span><strong title={item.skuName}>{displayName}</strong><History size={15}/></button>
+                  <div className="stock-product-meta"><span>Brand: {brand}</span><span>Barcode: {barcode}</span><span>{language === 'en' ? 'Selling price' : 'Harga Jual'}: {sellingPrice == null ? <em className="stock-meta-missing">{language === 'en' ? 'not set' : 'belum diisi'}</em> : <strong>{rupiah.format(sellingPrice)}</strong>}</span><span>{inventoryMovementLabel(getProductCategory(item.skuId, item.skuName), language)}</span></div>
                   <small>{t('stock.showingMatch', { count: group.items.length, total: matchedGroups.get(group.key) || 0, rows: total.rows })}</small>
                 </div>
                 <dl className="stock-sku-summary" aria-label={`Ringkasan SKU ${item.skuId}`}>
