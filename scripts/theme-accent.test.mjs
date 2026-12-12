@@ -39,3 +39,13 @@ test('OFFLINE DIVISION Industrial identity: safety-orange default accent, Barlow
  assert.match(industrial,/\.blues-sidebar \{[^}]*background: var\(--ind-charcoal\) !important/);
  assert.doesNotMatch(css,/Public\+Sans/);
 });
+
+test('Viewer only sees Dashboard, Stok, Riwayat Order and Katalog, and may export the catalog',async()=>{
+ const mode=readFileSync(new URL('../src/utils/stockMonitoringMode.ts',import.meta.url),'utf8');
+ assert.match(mode,/VIEWER_TABS = \['dashboard', 'inventory', 'b2b-history', 'online-history', 'catalog'\] as const/);
+ const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+ assert.match(app,/role === 'Viewer'\) \{\s*if \(!isViewerTab\(activeTab\)\)/);
+ assert.match(shell,/currentUser\?\.role !== 'Viewer' \|\| isViewerTab\(item\.id\)/);
+ const catalog=readFileSync(new URL('../src/components/ProductCatalog.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(catalog,/!isViewer && \(\s*<button\s*onClick=\{handleExportCatalog\}/);
+});

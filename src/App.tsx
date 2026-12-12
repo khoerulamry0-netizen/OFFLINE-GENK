@@ -1,6 +1,6 @@
 import StockMonitoringDashboard from './components/StockMonitoringDashboard';
 import StockCountWorkflow from './components/StockCountWorkflow';
-import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, stockMonitoringOnly } from './utils/stockMonitoringMode';
+import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, isViewerTab, stockMonitoringOnly } from './utils/stockMonitoringMode';
 import {canBrowseInventory,canOpenWork,type OutboundMode} from './utils/dashboardView';
 import {prepareSortingUpdates,type SortingTask} from './utils/orderSorting';
 import { scanServerUnavailable, serverScanValidationAvailable } from './utils/packingValidation';
@@ -1507,7 +1507,7 @@ export default function App() {
   // - Shipping: hanya 'shipping-manifest'
   // - Picker: 'picker-hub', 'b2b-picking' (B2B/HYBRID), 'online-picking' (ONLINE/HYBRID)
   // - Packer: 'b2b-packing' (B2B/HYBRID), 'online-sorting' & 'online-packing' (ONLINE/HYBRID)
-  // - Viewer: semua menu operasional & master data dalam mode hanya lihat (Export Excel di Stok, Riwayat Order, Riwayat Inbound)
+  // - Viewer: hanya Dashboard, Stok, Riwayat Order, Katalog; hanya lihat + Export Excel
   // - Admin / Administrator: full menu sesuai jenis operasional cabang
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -1558,7 +1558,7 @@ export default function App() {
     }
 
     if (role === 'Viewer') {
-      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'grn-letterhead' || activeTab === 'branch-transfer' || activeTab === 'picker-hub') {
+      if (!isViewerTab(activeTab)) {
         setActiveTab('dashboard');
         return;
       }
@@ -2928,7 +2928,7 @@ export default function App() {
                 Mode Viewer
               </span>
               <span>
-                Anda berada dalam mode <strong>hanya lihat</strong>. Perubahan/penyimpanan data dinonaktifkan; <strong>Export Excel</strong> tersedia di menu <strong>Stok</strong>, <strong>Riwayat Order</strong>, dan <strong>Riwayat Inbound</strong>.
+                Anda berada dalam mode <strong>hanya lihat</strong>. Perubahan/penyimpanan data dinonaktifkan; <strong>Export Excel</strong> tersedia di menu <strong>Stok</strong>, <strong>Riwayat Order</strong>, dan <strong>Katalog</strong>.
               </span>
             </div>
           )}

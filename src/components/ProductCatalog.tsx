@@ -142,7 +142,6 @@ export default function ProductCatalog({
   } | null>(null);
 
   const isAdmin = userRole === 'Administrator' || userRole === 'Admin';
-  const isViewer = userRole === 'Viewer';
 
   const handleCopyBarcode = (bc: string) => {
     if (!bc || bc === '-') return;
@@ -882,8 +881,8 @@ export default function ProductCatalog({
               </button>
             )}
 
-            {/* Export Excel Button */}
-            {!isViewer && (
+            {/* Export Excel Button (Viewer boleh export) */}
+            {(
               <button
                 onClick={handleExportCatalog}
                 className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 active:scale-95 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md"
