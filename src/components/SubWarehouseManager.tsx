@@ -997,7 +997,7 @@ export default function SubWarehouseManager({
     reader.onload = (evt) => {
       try {
         const data = evt.target?.result;
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = XLSX.read(data, { type: 'array', raw: true });
         const firstSheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[firstSheetName];
         const jsonRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '' });
