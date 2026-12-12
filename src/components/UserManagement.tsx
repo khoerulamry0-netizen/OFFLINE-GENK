@@ -1,6 +1,5 @@
 import { supabase, getActiveBranch } from '../supabase';
 import { useLanguage } from '../i18n/LanguageContext';
-import { validatePasswordNotLeaked } from '../utils/passwordSecurity';
 import React, { useMemo, useState, useEffect } from 'react';
 import { UserAccount } from '../types';
 import { Search, Shield, UserPlus, Edit3, Trash2, X, User, Eye, EyeOff } from 'lucide-react';
@@ -121,8 +120,8 @@ export default function UserManagement({ users, currentUser, onAddUser, onUpdate
         throw new Error('ID harus 3–32 karakter berupa huruf kecil, angka, titik, strip (-), atau garis bawah (_) tanpa spasi. Contoh: picker01');
       }
       if (!editing) {
-        const leakError = await validatePasswordNotLeaked(password, cleanEmail, 8);
-        if (leakError) throw new Error(leakError);
+        // Operator accounts may use simple passwords (no leaked-password check); the server requires 8-128 characters.
+        if (password.length < 8 || password.length > 128) throw new Error('Password minimal 8 karakter.');
       }
       if (!roles.includes(role)) throw new Error('Peran yang dipilih tidak valid.');
       if (editing) {
