@@ -3196,7 +3196,11 @@ export default function App() {
 
           {activeTab === 'branch-transfer' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
             <motion.div key="branch-transfer" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
-              <BranchTransfers currentUser={currentUser} embedded orderHistory={orderHistory} onCreatePickingOrders={handleProcessOutbound} />
+              <BranchTransfers currentUser={currentUser} embedded orderHistory={orderHistory} onCreatePickingOrders={handleProcessOutbound} renderOrderForm={(onSubmit,destinations)=>(
+                <React.Suspense fallback={<p className="p-4 text-sm text-slate-400">Memuat form…</p>}>
+                  <BulkOutbound key="branch-transfer-form" channelMode="B2B" allowedModes={['create']} initialMode="create" stock={stock} catalog={catalog} warehouses={warehouses} onProcessOutbound={onSubmit} currentUser={currentUser} orderHistory={orderHistory} branchTransferMode={{destinations}} />
+                </React.Suspense>
+              )} />
             </motion.div>
           )}
 

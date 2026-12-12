@@ -14,6 +14,8 @@ import OrderFileImport from './OrderFileImport';
 
 /** Extracted from BulkOutbound.tsx: rendering only; state and handlers stay in the parent. */
 export interface BulkCreateViewProps {
+  branchTransferMode?: { destinations: Array<{ id: string; name: string }> };
+  setCustomerName?: (value: string) => void;
   appliedProfileNotice: string;
   barcodeSearchInput: string;
   bulkProcessError: string;
@@ -82,6 +84,8 @@ export default function BulkCreateView({
   barcodeSearchInput,
   bulkProcessError,
   bulkProcessSuccess,
+  branchTransferMode,
+  setCustomerName,
   catalog,
   channelMode,
   currentUser,
@@ -145,7 +149,7 @@ export default function BulkCreateView({
               {/* Dynamic Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl font-extrabold text-white tracking-tight">{language === 'en' ? 'Bulk Outbound Input' : 'Penginputan Outbound Massal'}</h2>
+              <h2 className="text-xl font-extrabold text-white tracking-tight">{branchTransferMode ? 'Input Transfer Cabang' : language === 'en' ? 'Bulk Outbound Input' : 'Penginputan Outbound Massal'}</h2>
               <p className="text-xs text-slate-400 mt-1">
                 Salin & tempel baris dari Microsoft Excel/Google Sheets untuk penulisan data outbound dan otomatisasi alokasi lokasi rute picker.
               </p>
@@ -153,12 +157,12 @@ export default function BulkCreateView({
             <div className="flex items-center gap-2">
               <span className="text-[11px] text-slate-400 font-semibold uppercase">No. Dokumen:</span>
               <span className="font-mono font-bold text-xs bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg text-emerald-400">
-                {refNumber}
+                {branchTransferMode ? 'TC-… (otomatis)' : refNumber}
               </span>
             </div>
           </div>
     
-          {['Administrator', 'Admin'].includes(currentUser?.role || '') && onAssignOrderType && (
+          {!branchTransferMode && ['Administrator', 'Admin'].includes(currentUser?.role || '') && onAssignOrderType && (
             <UnassignedOrdersBanner
               orderHistory={orderHistory}
               currentUser={currentUser || null}
@@ -166,7 +170,7 @@ export default function BulkCreateView({
             />
           )}
     
-          {['Administrator', 'Admin'].includes(currentUser?.role || '') && (
+          {!branchTransferMode && ['Administrator', 'Admin'].includes(currentUser?.role || '') && (
             <OrderFileImport
               stock={stock}
               orderHistory={orderHistory}
@@ -233,6 +237,21 @@ export default function BulkCreateView({
                     </div>
                   </div>
     
+                  {branchTransferMode ? (
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cabang Tujuan</label>
+                      <select
+                        aria-label="Cabang tujuan transfer"
+                        value={customerName}
+                        onChange={(e) => setCustomerName?.(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs bg-[#161B25] border border-slate-800 text-slate-200 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                      >
+                        <option value="">Pilih cabang tujuan</option>
+                        {branchTransferMode.destinations.map(b => <option key={b.id} value={b.id}>{b.id} — {b.name}</option>)}
+                      </select>
+                      {branchTransferMode.destinations.length === 0 && <p className="mt-1 text-[10px] text-amber-400">Tambahkan cabang tujuan di Master Cabang terlebih dahulu.</p>}
+                    </div>
+                  ) : (<>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Customer Name</label>
@@ -273,6 +292,7 @@ export default function BulkCreateView({
                     />
                   </div>
     
+                  </>)}
                   {/* Smart FEFO / Order ED Policy Selector */}
                   <div className="pt-2.5 border-t border-slate-800/60 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -281,7 +301,7 @@ export default function BulkCreateView({
                         Aturan ED Order ({formatEdRuleBadge(orderEdRule)})
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {customerName.trim() && (
+                        {!branchTransferMode && customerName.trim() && (
                           <button
                             type="button"
                             onClick={() => void handleQuickSaveCurrentCustomerProfile()}
@@ -360,6 +380,9 @@ export default function BulkCreateView({
                   </div>
     
                   {/* Require Packing Validation toggle */}
+                  {branchTransferMode ? (
+                    <p className="pt-2 border-t border-slate-800/45 text-[11px] font-semibold text-violet-300">Transfer cabang selalu lewat Picking B2B → Validasi Packing B2B, ditandai TRANSFER CABANG (bukan penjualan). Stok terpotong saat picking.</p>
+                  ) : (
                   <div className="pt-2 border-t border-slate-800/45">
                     <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
@@ -374,6 +397,7 @@ export default function BulkCreateView({
                       </div>
                     </label>
                   </div>
+                  )}
                 </div>
               </div>
     
@@ -859,8 +883,8 @@ export default function BulkCreateView({
                       >
                         <CheckCircle className="w-4 h-4" />
                         {overallMismatch 
-                          ? `PROSES MASSAL OUTBOUND (${validCount} SKU) - GUNAKAN STOK AKTUAL` 
-                          : `PROSES MASSAL OUTBOUND (${validCount} SKU)`}
+                          ? (branchTransferMode ? `PROSES TRANSFER CABANG (${validCount} SKU) - GUNAKAN STOK AKTUAL` : `PROSES MASSAL OUTBOUND (${validCount} SKU) - GUNAKAN STOK AKTUAL`) 
+                          : (branchTransferMode ? `PROSES TRANSFER CABANG (${validCount} SKU)` : `PROSES MASSAL OUTBOUND (${validCount} SKU)`)}
                       </button>
                     </div>
                   );

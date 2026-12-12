@@ -136,6 +136,8 @@ interface BulkOutboundProps {
   ) => Promise<OrderSessionResult | false>;
   onUpdateOrdersShipped?: (orderRefs: string[], manifestInfo: any, isCancelled?: boolean) => Promise<boolean>;
   onAssignOrderType?: (assignments: Array<{ id?: string; referenceNumber?: string; orderType: ChannelOperationType }>) => Promise<boolean>;
+  /** Transfer Cabang: same Input Order form, destination branch instead of customer; always picking + packing. */
+  branchTransferMode?: { destinations: Array<{ id: string; name: string }> };
 }
 
 export interface ParsedRow {
@@ -178,7 +180,8 @@ export default function BulkOutbound({
   onAssignOrderType,
   channelMode,
   initialMode,
-  allowedModes
+  allowedModes,
+  branchTransferMode
 }: BulkOutboundProps) {
   const { t, language } = useLanguage();
   const [inputText, setInputText] = useState('');
@@ -210,6 +213,7 @@ export default function BulkOutbound({
     setRequirePackingState(next);
     try { localStorage.setItem('wms_bulk_require_packing', String(next)); } catch {}
   };
+  const effectiveRequirePacking = branchTransferMode ? true : requirePacking;
   const availableWarehouses: Warehouse[] = useMemo(() => {
     return ensureCentralWarehouse(warehouses);
   }, [warehouses]);
@@ -1659,9 +1663,9 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           ...(alloc.productionCode ? { productionCode: alloc.productionCode } : {}),
           qty: alloc.qtyAllocated,
           location: alloc.location,
-          scanned: !requirePacking, // if immediate, marked as scanned
-          status: requirePacking ? 'Pending' : 'Completed',
-          picked: !requirePacking,
+          scanned: !effectiveRequirePacking, // if immediate, marked as scanned
+          status: effectiveRequirePacking ? 'Pending' : 'Completed',
+          picked: !effectiveRequirePacking,
           batchNumber: refNumber,
           warehouseId: targetWarehouseId,
           ...(row.bundleSkuId ? { bundleSkuId: row.bundleSkuId, bundleQty: row.bundleQty } : {}),
@@ -1690,7 +1694,9 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     lastAutoFilledContactRef.current = { phone: '', address: '' };
     setRefNumber(`OUT-BULK-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`);
     
-    const msg = requirePacking 
+    const msg = branchTransferMode
+      ? '✓ Transfer cabang dibuat dan masuk antrian Picking B2B. Stok terpotong saat picking.'
+      : requirePacking 
       ? `✓ Sukses! Draft order (${refNumber}) berhasil dibuat. Stok BELUM terpotong sampai Picker menyelesaikan proses picking.`
       : `✓ Sukses! Outbound massal langsung diselesaikan (Completed) & stok terpotong secara real-time.`;
     setBulkProcessSuccess(msg);
@@ -1705,6 +1711,10 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
 
     const validRows = parsedRows.filter(r => r.isValid);
     const invalidRows = parsedRows.filter(r => !r.isValid);
+    if (branchTransferMode && !customerName.trim()) {
+      setBulkProcessError('Pilih cabang tujuan transfer terlebih dahulu.');
+      return;
+    }
 
     if (validRows.length === 0) {
       setBulkProcessError('Tidak ada data outbound valid untuk diproses. Silakan input SKU & kuantitas terlebih dahulu.');
@@ -1920,7 +1930,9 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           orderNumber={orderNumber}
           parsedRows={parsedRows}
           refNumber={refNumber}
-          requirePacking={requirePacking}
+          requirePacking={effectiveRequirePacking}
+          branchTransferMode={branchTransferMode}
+          setCustomerName={setCustomerName}
           scanInputRef={scanInputRef}
           scannedItems={scannedItems}
           scannedItemsError={scannedItemsError}
