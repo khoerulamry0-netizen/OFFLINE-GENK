@@ -2,6 +2,13 @@ import { formatNumber } from '../utils/calculations';
 import { FileText, CheckCircle, AlertTriangle, X, ArrowRight, ClipboardList, Printer } from 'lucide-react';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import { getLocationRank } from '../utils/warehouseRouting';
+import { getActiveBranch } from '../supabase';
+
+const slipName = (skuId: string, name: string) => {
+  const sku = String(skuId || '').trim();
+  return sku && name?.startsWith(sku + ' ') ? name.slice(sku.length + 1).trim() || name : name;
+};
+const slipBoxes = (item: any): string[] => (item.packingBoxes || []).filter((b: any) => b?.boxNumber && b.qty > 0).map((b: any) => b.boxNumber + (item.packingBoxes.length > 1 ? ' (' + b.qty + ')' : ''));
 
 /** Extracted from BulkOutbound.tsx: rendering only; state and handlers stay in the parent. */
 export interface BulkLastPackedModalProps {
@@ -137,12 +144,13 @@ export default function BulkLastPackedModal({
                         }
                         
                         /* Style the printable receipt box nicely for full-page standard or thermal prints */
+                        @page { size: A4; margin: 12mm; }
                         #printable-receipt {
                           width: 100% !important;
                           max-width: 100% !important;
                           border: none !important;
                           box-shadow: none !important;
-                          padding: 20px !important;
+                          padding: 0 !important;
                           margin: 0 !important;
                           background: white !important;
                           color: black !important;
@@ -154,8 +162,8 @@ export default function BulkLastPackedModal({
                       {/* Receipt Header */}
                       <div className="text-center border-b border-slate-300 pb-4 space-y-1">
                         <h2 className="text-lg font-black tracking-tight text-slate-950">RESI OUTBOUND / PACKING SLIP</h2>
-                        <p className="text-[10px] text-slate-600">INVENTORY WAREHOUSE OFFLINE</p>
-                        <p className="text-[9px] text-slate-500">{new Date().toLocaleString('id-ID')}</p>
+                        <p className="text-[10px] font-bold text-slate-700">OFFLINE DIVISION WMS · Cabang {getActiveBranch()}</p>
+                        <p className="text-[9px] text-slate-500">Dicetak {new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })} WIB</p>
                       </div>
     
                       {/* Metadata details */}
@@ -174,7 +182,7 @@ export default function BulkLastPackedModal({
                         </div>
                         <div>
                           <span className="text-slate-500 uppercase block text-[9px] font-bold">Customer:</span>
-                          <strong className="text-slate-950">{lastPackedOrder.customerName || 'N/A'}</strong>
+                          <strong className="text-slate-950">{lastPackedOrder.customerName || '-'}</strong>
                         </div>
                         <div>
                           <span className="text-slate-500 uppercase block text-[9px] font-bold">Packer / Validator:</span>
@@ -184,6 +192,10 @@ export default function BulkLastPackedModal({
                           <span className="text-slate-500 uppercase block text-[9px] font-bold">Status Validasi:</span>
                           <strong className="text-emerald-700 uppercase">100% VERIFIED</strong>
                         </div>
+                        {(() => { const boxes = [...new Set(lastPackedOrder.items.flatMap((item: any) => (item.packingBoxes || []).filter((b: any) => b?.boxNumber && b.qty > 0).map((b: any) => b.boxNumber)))].sort(); return boxes.length > 0 && <div className="col-span-2">
+                          <span className="text-slate-500 uppercase block text-[9px] font-bold">Jumlah Box:</span>
+                          <strong className="text-slate-950">{boxes.length} box · {boxes.join(', ')}</strong>
+                        </div>; })()}
                       </div>
     
                       {/* Items Table */}
@@ -195,6 +207,8 @@ export default function BulkLastPackedModal({
                               <th className="py-1 text-left">SKU / Nama</th>
                               <th className="py-1 text-center">Rak</th>
                               <th className="py-1 text-center">Expired</th>
+                              <th className="py-1 text-center">Kode Prod.</th>
+                              <th className="py-1 text-center">Box</th>
                               <th className="py-1 text-right">Qty</th>
                             </tr>
                           </thead>
@@ -203,11 +217,13 @@ export default function BulkLastPackedModal({
                               <tr key={item.id} className="text-slate-900">
                                 <td className="py-2 pr-2">
                                   <span className="font-bold font-mono">{item.skuId}</span>
-                                  <span className="block text-[10px] text-slate-600 line-clamp-1">{item.skuName}</span>
+                                  <span className="block text-[10px] text-slate-600 line-clamp-2">{slipName(item.skuId, item.skuName)}</span>
                                 </td>
                                 <td className="py-2 text-center font-mono font-bold text-slate-800">{item.location}</td>
                                 <td className="py-2 text-center text-slate-600 font-mono text-[10px]">{item.expiredDate}</td>
-                                <td className="py-2 text-right font-bold text-slate-950">{formatNumber(item.qty)} pcs</td>
+                                <td className="py-2 text-center font-mono text-[10px] text-slate-800">{item.productionCode || '-'}</td>
+                                <td className="py-2 text-center font-mono text-[10px] text-slate-800">{slipBoxes(item).join(', ') || '-'}</td>
+                                <td className="py-2 text-right font-bold text-slate-950 whitespace-nowrap">{formatNumber(item.qty)} pcs</td>
                               </tr>
                             ))}
                           </tbody>
@@ -222,18 +238,18 @@ export default function BulkLastPackedModal({
     
                       {/* Signatures / Footers */}
                       <div className="border-t border-dashed border-slate-300 pt-4 flex justify-between items-center text-[10px] text-slate-600 mt-6">
-                        <div className="text-center w-24">
+                        <div className="text-center w-48">
                           <p className="mb-8">Penerima,</p>
                           <p className="border-t border-slate-400 pt-1 font-bold">( . . . . . . . . . )</p>
                         </div>
-                        <div className="text-center w-24">
+                        <div className="text-center w-48">
                           <p className="mb-8">Packer,</p>
-                          <p className="border-t border-slate-400 pt-1 font-bold">({currentUser?.fullName?.split(' ')[0] || 'Packer'})</p>
+                          <p className="border-t border-slate-400 pt-1 font-bold break-all">({currentUser?.fullName || 'Packer'})</p>
                         </div>
                       </div>
     
                       <div className="text-center text-[8px] text-slate-450 pt-4 border-t border-slate-200 mt-6">
-                        Terima kasih atas dedikasi Anda dalam pengemasan yang akurat dan tepat waktu!
+                        Mohon periksa jumlah barang saat diterima. Selisih atau kerusakan harap dicatat pada dokumen ini sebelum ditandatangani.
                       </div>
                     </div>
                   </div>

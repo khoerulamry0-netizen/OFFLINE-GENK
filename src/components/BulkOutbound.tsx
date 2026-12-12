@@ -525,13 +525,13 @@ export default function BulkOutbound({
 
     const receiptText = `==================================
 RESI OUTBOUND / PACKING SLIP
-INVENTORY WAREHOUSE OFFLINE
+OFFLINE DIVISION WMS
 Tanggal: ${dateStr}
 ==================================
 No. Referensi : ${lastPackedOrder.referenceNumber}
 No. Order     : ${lastPackedOrder.orderNumber || '-'}
 No. PO        : ${lastPackedOrder.noPo || '-'}
-Customer      : ${lastPackedOrder.customerName || 'N/A'}${lastPackedOrder.customerPhone ? `\nNo. HP        : ${lastPackedOrder.customerPhone}` : ''}${lastPackedOrder.customerAddress ? `\nAlamat        : ${lastPackedOrder.customerAddress}` : ''}
+Customer      : ${lastPackedOrder.customerName || '-'}${lastPackedOrder.customerPhone ? `\nNo. HP        : ${lastPackedOrder.customerPhone}` : ''}${lastPackedOrder.customerAddress ? `\nAlamat        : ${lastPackedOrder.customerAddress}` : ''}
 Packer        : ${currentUser?.fullName || 'Simulated Packer'}
 Status        : 100% VERIFIED
 ----------------------------------
@@ -555,13 +555,13 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
 
     const receiptText = `==================================
 RESI OUTBOUND / PACKING SLIP
-INVENTORY WAREHOUSE OFFLINE
+OFFLINE DIVISION WMS
 Tanggal: ${dateStr}
 ==================================
 No. Referensi : ${lastPackedOrder.referenceNumber}
 No. Order     : ${lastPackedOrder.orderNumber || '-'}
 No. PO        : ${lastPackedOrder.noPo || '-'}
-Customer      : ${lastPackedOrder.customerName || 'N/A'}${lastPackedOrder.customerPhone ? `\nNo. HP        : ${lastPackedOrder.customerPhone}` : ''}${lastPackedOrder.customerAddress ? `\nAlamat        : ${lastPackedOrder.customerAddress}` : ''}
+Customer      : ${lastPackedOrder.customerName || '-'}${lastPackedOrder.customerPhone ? `\nNo. HP        : ${lastPackedOrder.customerPhone}` : ''}${lastPackedOrder.customerAddress ? `\nAlamat        : ${lastPackedOrder.customerAddress}` : ''}
 Packer        : ${currentUser?.fullName || 'Simulated Packer'}
 Status        : 100% VERIFIED
 ----------------------------------
