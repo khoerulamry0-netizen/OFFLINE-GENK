@@ -52,7 +52,6 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
        { id: 'return', label: t('nav.return'), icon: RotateCcw, roles: [...management, 'Viewer'] },
        { id: 'bulk-transfer', label: t('nav.warehouseTransfer'), icon: ArrowLeftRight, roles: [...management, 'Viewer'] },
        { id: 'branch-transfer', label: 'Transfer Cabang', icon: Truck, roles: management },
-       { id: 'count-barang', label: 'Count Barang', icon: ClipboardList, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'daily-cycle-count', label: t('nav.stockOpname'), icon: Calendar, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'so-scan', label: 'Stock Opname Scan', icon: ClipboardCheck, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] },
@@ -97,7 +96,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
   ];
  }, [t, branchOperationType]);
 
- const homeRoute = currentUser?.role === 'Operator Opname' ? 'count-barang' : currentUser?.role === 'Operator Inbound' ? 'inbound' : currentUser?.role === 'Shipping'
+ const homeRoute = currentUser?.role === 'Operator Opname' ? 'so-scan' : currentUser?.role === 'Operator Inbound' ? 'inbound' : currentUser?.role === 'Shipping'
   ? (stockMonitoringOnly ? 'dashboard' : 'shipping-manifest')
   : currentUser?.role === 'Picker'
     ? 'picker-hub'

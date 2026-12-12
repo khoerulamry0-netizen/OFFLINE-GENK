@@ -1,4 +1,3 @@
-import ItemCountIntake from './components/ItemCountIntake';
 import StockMonitoringDashboard from './components/StockMonitoringDashboard';
 import StockCountWorkflow from './components/StockCountWorkflow';
 import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, stockMonitoringOnly } from './utils/stockMonitoringMode';
@@ -1445,7 +1444,7 @@ export default function App() {
   const [mabangScreen, setMabangScreen] = useState<MabangScreen>('distribution');
   const [requestedTab, setActiveTab] = useState('dashboard');
   const activeTab = currentUser?.role === 'Operator Opname'
-    ? (isOperatorCountTab(requestedTab) ? requestedTab : 'count-barang')
+    ? (isOperatorCountTab(requestedTab) ? requestedTab : 'so-scan')
     : currentUser?.role === 'Operator Inbound'
       ? (isOperatorInboundTab(requestedTab) ? requestedTab : 'inbound')
       : stockMonitoringOnly && !isStockMonitoringTab(requestedTab) ? 'dashboard' : requestedTab;
@@ -3459,12 +3458,6 @@ export default function App() {
           <React.Suspense fallback={<p className="p-4 text-sm text-slate-400">Memuat Stock Opname Scan…</p>}>
             <StockOpnameScan key={getActiveBranch()} currentUser={currentUser} stock={stock} catalog={catalog} warehouses={warehouses} />
           </React.Suspense>
-        )}
-        {activeTab === 'count-barang' && ['Operator Opname', 'Admin', 'Administrator', 'Viewer'].includes(currentUser?.role || '') && (
-          <ItemCountIntake key={getActiveBranch()} branch={getActiveBranch()} stock={stock} catalog={catalog} audits={audits}
-            userId={currentUser?.id} isAdmin={['Admin', 'Administrator'].includes(currentUser?.role || '')}
-            readOnly={currentUser?.role === 'Viewer'}
-            onSaved={() => setSyncTrigger(value => value + 1)} />
         )}
         {(stockMonitoringOnly || currentUser?.role === 'Operator Opname' || currentUser?.role === 'Viewer') && activeTab === 'daily-cycle-count' && (
           <StockCountWorkflow
