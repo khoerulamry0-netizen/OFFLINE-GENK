@@ -51,6 +51,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
        { id: 'inbound', label: t('nav.inbound'), icon: Truck, roles: [...management, 'Viewer', 'Operator Inbound'] },
        { id: 'return', label: t('nav.return'), icon: RotateCcw, roles: [...management, 'Viewer'] },
        { id: 'bulk-transfer', label: t('nav.warehouseTransfer'), icon: ArrowLeftRight, roles: [...management, 'Viewer'] },
+       { id: 'branch-transfer', label: 'Transfer Cabang', icon: Truck, roles: management },
        { id: 'count-barang', label: 'Count Barang', icon: ClipboardList, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'daily-cycle-count', label: t('nav.stockOpname'), icon: Calendar, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] },

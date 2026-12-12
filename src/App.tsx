@@ -118,6 +118,7 @@ const PickerHub = React.lazy(() => import('./components/PickerHub'));
 const CourierManifestManager = React.lazy(() => import('./components/CourierManifestManager'));
 const MarketplaceWebhook = React.lazy(() => import('./components/MarketplaceWebhook'));
 const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterheadSettings'));
+const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'));
 
 export default function App() {
   const { t, language, setLanguage } = useLanguage();
@@ -1557,7 +1558,7 @@ export default function App() {
     }
 
     if (role === 'Viewer') {
-      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'grn-letterhead' || activeTab === 'picker-hub') {
+      if (activeTab === 'users' || activeTab === 'marketplace-webhook' || activeTab === 'erp-integration' || activeTab === 'grn-letterhead' || activeTab === 'branch-transfer' || activeTab === 'picker-hub') {
         setActiveTab('dashboard');
         return;
       }
@@ -3185,6 +3186,12 @@ export default function App() {
           {activeTab === 'grn-letterhead' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
             <motion.div key="grn-letterhead" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
               <GrnLetterheadSettings currentUser={currentUser} />
+            </motion.div>
+          )}
+
+          {activeTab === 'branch-transfer' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="branch-transfer" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <BranchTransfers currentUser={currentUser} embedded />
             </motion.div>
           )}
 
