@@ -5,6 +5,7 @@ import InvitePassword from './components/InvitePassword';
 import NewVersionBanner from './components/NewVersionBanner';
 import { LanguageProvider } from './i18n/LanguageContext';
 import './index.css';
+import './styles/industrial.css';
 
 // After a new deploy, a tab opened on the old version asks for chunk files that no longer exist.
 // Reload once to pick up the new version instead of showing an error (at most once per 30 s, no loop).

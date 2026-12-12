@@ -21,7 +21,7 @@ export function applyUiTheme(theme: UiTheme) {
   document.body.classList.add('theme-citrus');
   document.body.classList.toggle('theme-dark', theme === 'dark');
   document.body.classList.remove('theme-chelsea');
-  const metaColor = theme === 'dark' ? '#212121' : '#ffffff';
+  const metaColor = '#17191c';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', metaColor);
   try { localStorage.setItem(UI_THEME_KEY, theme); } catch { /* Theme still works with storage disabled. */ }
 }

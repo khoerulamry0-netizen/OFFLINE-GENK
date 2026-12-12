@@ -15,7 +15,7 @@ import {branchSupportsOperation} from '../utils/orderType';
 type Props={theme:UiTheme;onToggleTheme:()=>void;children:React.ReactNode;activeTab:string;onNavigate:(tab:string)=>void;currentUser:UserAccount|null;connected:boolean;stockSyncState:StockSyncState;onLogout:()=>void;onRefresh:()=>void;onUpload:()=>void;totalQty:number;branchOperationType?:BranchOperationType;onBranchOperationTypeChange?:(op:BranchOperationType)=>void};
 const management=['Administrator','Admin'];
 const accentOptions:{id:UiAccent;label:string;color:string}[]=[
- {id:'default',label:'Default',color:'#0d0d0d'},{id:'blue',label:'Biru',color:'#2f6feb'},
+ {id:'safety',label:'Oranye Safety',color:'#f97316'},{id:'default',label:'Netral',color:'#0d0d0d'},{id:'blue',label:'Biru',color:'#2f6feb'},
  {id:'green',label:'Hijau',color:'#10a37f'},{id:'yellow',label:'Kuning',color:'#f5b82e'},
  {id:'pink',label:'Merah muda',color:'#ed5fa0'},{id:'orange',label:'Oranye',color:'#ff7657'},
  {id:'purple',label:'Ungu',color:'#9654f4'},{id:'black',label:'Hitam',color:'#000000'},

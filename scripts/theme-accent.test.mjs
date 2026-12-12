@@ -26,3 +26,16 @@ test('wrong-scan alert banners preserve high-contrast red styling across all out
  assert.match(css,/\.wms-scan-error-alert\.wms-scan-error-alert\[class\]\s*\{[^}]*background-color:\s*#dc2626\s*!important;[^}]*background-image:\s*linear-gradient/s);
  assert.match(css,/\.wms-scan-error-alert\s+\.wms-scan-error-message\s*\{[^}]*color:\s*#ffffff\s*!important;/s);
 });
+
+test('OFFLINE DIVISION Industrial identity: safety-orange default accent, Barlow type, charcoal sidebar',()=>{
+ const industrial=readFileSync(new URL('../src/styles/industrial.css',import.meta.url),'utf8');
+ const accent=readFileSync(new URL('../src/utils/uiAccent.ts',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+ assert.match(accent,/DEFAULT_UI_ACCENT: UiAccent = 'safety'/);
+ assert.match(html,/getItem\('offline_wms_accent'\) \|\| 'safety'/);
+ assert.match(main,/import '\.\/index\.css';\s*import '\.\/styles\/industrial\.css';/);
+ assert.match(industrial,/family=Barlow/);
+ assert.match(industrial,/\.blues-sidebar \{[^}]*background: var\(--ind-charcoal\) !important/);
+ assert.doesNotMatch(css,/Public\+Sans/);
+});

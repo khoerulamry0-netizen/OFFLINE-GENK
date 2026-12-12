@@ -1,9 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Public Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "Public Sans", monospace, sans-serif;
+  --font-sans: "Barlow", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   
   --color-brand-50: #ecfdf5;
   --color-brand-100: #d1fae5;

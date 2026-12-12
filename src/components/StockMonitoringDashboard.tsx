@@ -61,7 +61,7 @@ export default function StockMonitoringDashboard({catalog, stock, orders, logs, 
     </nav>
     {canManage && <section className="tks-stock-panel">
       <h2>{en ? 'Estimated monthly turnover' : 'Estimasi Omzet per Bulan'} <small>WIB</small></h2>
-      <p className="text-sm">{en ? 'Completed outbound ? current catalog price' : 'Outbound selesai ? harga jual katalog saat ini'}</p>
+      <p className="text-sm">{en ? 'Completed outbound × current catalog price' : 'Outbound selesai × harga jual katalog saat ini'}</p>
       <dl className="tks-stock-activity">
         {turnover.map(row => <div key={row.month}>
           <dt>{monthName.format(new Date(row.month + '-01T00:00:00Z'))}</dt>

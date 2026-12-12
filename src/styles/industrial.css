@@ -1,0 +1,191 @@
+/* =========================================================================
+   OFFLINE DIVISION — "Industrial" visual identity.
+   Charcoal shell, safety-orange accent, Barlow type, square corners, big numbers.
+   Loaded after index.css; every rule is prefixed with
+   `html[data-theme] body.theme-citrus` so it outranks the inherited shell layers.
+   ========================================================================= */
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap');
+
+/* --- Safety-orange accent (default). Fill = orange-600 so white bold text stays readable. --- */
+html[data-theme][data-accent="safety"],
+html[data-theme][data-accent="safety"] body.theme-citrus {
+  --gpt-accent: #ea580c; --gpt-accent-hover: #c2410c; --gpt-accent-soft: #fff1e6; --gpt-accent-contrast: #fff;
+  --ind-ink: #c2410c;
+}
+html[data-theme="dark"][data-accent="safety"],
+html[data-theme="dark"][data-accent="safety"] body.theme-citrus {
+  --gpt-accent: #f97316; --gpt-accent-hover: #fb923c; --gpt-accent-soft: #3a2414; --gpt-accent-contrast: #1a1208;
+  --ind-ink: #fb923c;
+}
+
+@media screen {
+  /* --- Palette: warm concrete (light) / workshop steel (dark) --- */
+  html[data-theme="light"] body.theme-citrus {
+    --gpt-bg: #f1f1ee; --gpt-surface: #ffffff; --gpt-subtle: #f6f6f3; --gpt-hover: #ebebe6;
+    --gpt-border: #d8d8d2; --gpt-text: #17191c; --gpt-muted: #565b62; --gpt-faint: #7d828a;
+    --border-muted: #d8d8d2; --bg-card: #fff; --bg-app: #f1f1ee;
+  }
+  html[data-theme="dark"] body.theme-citrus {
+    --gpt-bg: #111315; --gpt-surface: #1a1d20; --gpt-subtle: #202327; --gpt-hover: #2a2e33;
+    --gpt-border: #33383e; --gpt-text: #ececea; --gpt-muted: #a9adb3; --gpt-faint: #80858c;
+    --border-muted: #33383e; --bg-card: #1a1d20; --bg-app: #111315;
+  }
+  html[data-theme]:not([data-accent="safety"]) body.theme-citrus { --ind-ink: var(--gpt-accent); }
+  html[data-theme] body.theme-citrus {
+    --ind-charcoal: #17191c; --ind-charcoal-2: #202328; --ind-steel: #2c3036;
+    --ind-hazard: repeating-linear-gradient(-45deg, #f97316 0 12px, #17191c 12px 24px);
+    --ind-radius: 4px;
+    --ind-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    font-family: "Barlow", ui-sans-serif, system-ui, sans-serif;
+    font-size: 14.5px;
+  }
+  html[data-theme] body.theme-citrus :is(h1, h2, h3) { font-family: var(--ind-display); letter-spacing: .01em; }
+  html[data-theme] body.theme-citrus [class*="text-blue-"] { color: var(--ind-ink) !important; }
+
+  /* --- Square corners --- */
+  html[data-theme] body.theme-citrus :is([class*="rounded-xl"], [class*="rounded-2xl"], [class*="rounded-3xl"]) { border-radius: 6px; }
+  html[data-theme] body.theme-citrus :is(.rounded-lg, .rounded-md, .rounded) { border-radius: var(--ind-radius); }
+  html[data-theme] body.theme-citrus :is(input, select, textarea) { border-radius: var(--ind-radius); }
+  html[data-theme] body.theme-citrus :is(.blues-button, .blues-icon-button, .blues-branch-picker select) { border-radius: var(--ind-radius); }
+  html[data-theme] body.theme-citrus :is(.blues-modal-frame, [role="dialog"], [role="alertdialog"], [aria-modal="true"]) { border-radius: 6px !important; }
+  /* Primary actions follow the accent (legacy layers pinned them to TKS blue #206bc4). */
+  html[data-theme] body.theme-citrus :is(.blues-button-primary, button:is(.bg-blue-500,.bg-blue-600,.bg-blue-700,.bg-emerald-500,.bg-emerald-600,.bg-sky-500,.bg-sky-600,.bg-cyan-500,.bg-cyan-600,.bg-teal-500,.bg-teal-600,.bg-indigo-500,.bg-indigo-600,.bg-indigo-700,.bg-violet-600,.bg-purple-600), [class*="from-emerald-600"], .wms-picking-flow button:is([class*="bg-[#1890FF]"],[class*="bg-[#52C41A]"])):not(:disabled) {
+    background: var(--gpt-accent) !important; background-image: none !important; border-color: var(--gpt-accent) !important;
+    color: var(--gpt-accent-contrast, #fff) !important; font-weight: 700; letter-spacing: .02em;
+  }
+  html[data-theme] body.theme-citrus :is(.blues-button-primary, button:is(.bg-blue-500,.bg-blue-600,.bg-blue-700,.bg-emerald-500,.bg-emerald-600,.bg-sky-500,.bg-sky-600,.bg-cyan-500,.bg-cyan-600,.bg-teal-500,.bg-teal-600,.bg-indigo-500,.bg-indigo-600,.bg-indigo-700,.bg-violet-600,.bg-purple-600), [class*="from-emerald-600"], .wms-picking-flow button:is([class*="bg-[#1890FF]"],[class*="bg-[#52C41A]"])):not(:disabled):hover { background: var(--gpt-accent-hover) !important; border-color: var(--gpt-accent-hover) !important; }
+  html[data-theme] body.theme-citrus :is(.blues-button-primary, button:is(.bg-blue-500,.bg-blue-600,.bg-blue-700,.bg-emerald-500,.bg-emerald-600,.bg-sky-500,.bg-sky-600,.bg-cyan-500,.bg-cyan-600,.bg-teal-500,.bg-teal-600,.bg-indigo-500,.bg-indigo-600,.bg-indigo-700,.bg-violet-600,.bg-purple-600), [class*="from-emerald-600"], .wms-picking-flow button:is([class*="bg-[#1890FF]"],[class*="bg-[#52C41A]"])):not(:disabled) * { color: var(--gpt-accent-contrast, #fff) !important; }
+
+  /* --- Tables: stencil-style headers --- */
+  html[data-theme] body.theme-citrus th {
+    font-family: var(--ind-display); font-weight: 700; font-size: 12.5px;
+    text-transform: uppercase !important; letter-spacing: .07em !important;
+    color: var(--gpt-muted) !important;
+  }
+
+  /* --- Sidebar: charcoal in both modes --- */
+  html[data-theme] body.theme-citrus .blues-sidebar {
+    background: var(--ind-charcoal) !important; color: #e8e8e6 !important;
+    border-right: 0 !important; box-shadow: none !important;
+  }
+  html[data-theme] body.theme-citrus .blues-brand {
+    position: relative; border-bottom: 1px solid #2c3036 !important; background: transparent !important;
+  }
+  html[data-theme] body.theme-citrus .blues-brand::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 4px; background: var(--ind-hazard);
+  }
+  html[data-theme] body.theme-citrus .blues-brand > button:first-child { border-radius: var(--ind-radius); }
+  html[data-theme] body.theme-citrus .blues-brand > button:first-child:hover { background: rgba(255,255,255,.06) !important; }
+  html[data-theme] body.theme-citrus .blues-brand strong {
+    font-family: var(--ind-display); font-size: 19px !important; font-weight: 800 !important;
+    letter-spacing: .04em; text-transform: uppercase; color: #fff !important;
+  }
+  html[data-theme] body.theme-citrus .blues-brand strong span { color: #f97316 !important; }
+  html[data-theme] body.theme-citrus .blues-brand small { color: #8d9299 !important; letter-spacing: .14em; }
+  html[data-theme] body.theme-citrus .blues-nav-caption {
+    font-family: var(--ind-display); color: #f97316 !important; opacity: .85;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em;
+  }
+  html[data-theme] body.theme-citrus .blues-nav-link {
+    position: relative; border-radius: 2px; color: #c3c6cb !important; font-weight: 500;
+    transform: none !important; box-shadow: none !important;
+  }
+  html[data-theme] body.theme-citrus .blues-nav-link svg { color: #8d9299 !important; }
+  html[data-theme] body.theme-citrus .blues-nav-link:hover { background: rgba(255,255,255,.06) !important; color: #fff !important; }
+  html[data-theme] body.theme-citrus .blues-nav-link:hover svg { color: #fff !important; }
+  html[data-theme] body.theme-citrus .blues-nav-link.is-active {
+    background: linear-gradient(90deg, rgba(249,115,22,.22), rgba(249,115,22,.06)) !important;
+    color: #fff !important; font-weight: 700; box-shadow: none !important;
+  }
+  html[data-theme] body.theme-citrus .blues-nav-link.is-active::before {
+    content: ""; display: block !important; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; background: #f97316;
+  }
+  html[data-theme] body.theme-citrus .blues-nav-link.is-active svg { color: #f97316 !important; }
+  html[data-theme] body.theme-citrus :is(.blues-admin-nav, .blues-sidebar-status) { border-color: #2c3036 !important; }
+  html[data-theme] body.theme-citrus .blues-sidebar-status { background: #121416 !important; color: #a9adb3 !important; }
+  html[data-theme] body.theme-citrus .blues-sidebar-status small { color: #80858c !important; }
+  html[data-theme] body.theme-citrus .blues-sidebar :is(.text-white, strong) { color: #fff !important; }
+
+  /* --- Topbar & page heading --- */
+  html[data-theme] body.theme-citrus header.blues-topbar {
+    background: var(--gpt-surface) !important; border-bottom: 1px solid var(--gpt-border) !important; box-shadow: none !important;
+  }
+  html[data-theme] body.theme-citrus :is(.blues-app-shell, .blues-content-scroll) { background: var(--gpt-bg) !important; }
+  html[data-theme] body.theme-citrus .blues-avatar { border-radius: var(--ind-radius); background: #f97316 !important; color: #17191c !important; font-weight: 800; }
+  html[data-theme] body.theme-citrus .blues-page-heading h1 {
+    font-family: var(--ind-display); font-size: 32px !important; font-weight: 800 !important;
+    text-transform: uppercase; letter-spacing: .02em !important; color: var(--gpt-text) !important;
+  }
+  html[data-theme] body.theme-citrus .blues-eyebrow { color: var(--ind-ink) !important; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  html[data-theme] body.theme-citrus #blues-main :is([class*="rounded-xl"], [class*="rounded-2xl"])[class*="border"] { border-color: var(--gpt-border) !important; box-shadow: none; }
+  html[data-theme] body.theme-citrus #blues-main :is(.trueblue-dashboard-overview, .trueblue-stock-table) { filter: none; }
+
+  /* --- Warehouse dashboard (stock monitoring) --- */
+  html[data-theme] body.theme-citrus .tks-stock-hero {
+    position: relative; overflow: hidden; min-height: 9.5rem;
+    border-radius: 6px; color: #f3f3f1;
+    background:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 28px 28px,
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 28px 28px,
+      var(--ind-charcoal);
+    padding-bottom: calc(clamp(1.25rem, 4vw, 2.5rem) + 10px);
+  }
+  html[data-theme] body.theme-citrus .tks-stock-hero::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: var(--ind-hazard);
+  }
+  html[data-theme] body.theme-citrus .tks-stock-dashboard .tks-stock-hero h1 {
+    font-family: var(--ind-display); font-size: clamp(2rem, 5vw, 3.25rem); font-weight: 800;
+    text-transform: uppercase; letter-spacing: .02em; line-height: 1; color: #fff !important;
+  }
+  html[data-theme] body.theme-citrus .tks-stock-dashboard .tks-stock-hero p { color: #b9bdc2 !important; font-size: 15px; }
+  html[data-theme] body.theme-citrus .tks-stock-hero-icon { border: 0; border-radius: 4px; background: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-hero-icon svg { color: #17191c; }
+
+  html[data-theme] body.theme-citrus .tks-stock-metrics button,
+  html[data-theme] body.theme-citrus :is(.dash-metric, .dash-today-card, .dash-work-card) {
+    position: relative; border-radius: 4px; background: var(--gpt-surface);
+    border: 1px solid var(--gpt-border); border-top: 4px solid var(--metric-color, #f97316);
+  }
+  html[data-theme] body.theme-citrus .tks-stock-metrics button { --metric-color: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-metrics button[data-tone="violet"] { --metric-color: #64748b; }
+  html[data-theme] body.theme-citrus .tks-stock-metrics button[data-tone="green"] { --metric-color: #16a34a; }
+  html[data-theme] body.theme-citrus .tks-stock-metrics button[data-tone="amber"] { --metric-color: #eab308; }
+  html[data-theme] body.theme-citrus .tks-stock-metrics button > span:not(.tks-stock-metric-top),
+  html[data-theme] body.theme-citrus :is(.dash-label, .dash-work-title > span:first-child) {
+    font-family: var(--ind-display); font-weight: 700; font-size: 13px;
+    text-transform: uppercase; letter-spacing: .08em; color: var(--gpt-muted);
+  }
+  html[data-theme] body.theme-citrus .tks-stock-metrics strong,
+  html[data-theme] body.theme-citrus :is(.dash-metric, .dash-today-card, .dash-work-card) > strong {
+    font-family: var(--ind-display); font-size: clamp(2rem, 3.6vw, 2.9rem); font-weight: 700;
+    line-height: 1; letter-spacing: -.005em; font-variant-numeric: tabular-nums; color: var(--gpt-text);
+  }
+  html[data-theme] body.theme-citrus .tks-stock-metrics strong small,
+  html[data-theme] body.theme-citrus :is(.dash-metric, .dash-today-card, .dash-work-card) > strong small {
+    font-family: "Barlow", sans-serif; font-size: .8rem; font-weight: 600; text-transform: uppercase; opacity: .7;
+  }
+  html[data-theme] body.theme-citrus .tks-stock-metric-top svg:first-child,
+  html[data-theme] body.theme-citrus .tks-stock-link-icon { border-radius: 3px; }
+  html[data-theme] body.theme-citrus .tks-stock-links { border-radius: 4px; }
+  html[data-theme] body.theme-citrus .tks-stock-links button { border-radius: 3px; font-weight: 600; }
+  html[data-theme] body.theme-citrus .tks-stock-links button:hover { background: var(--gpt-hover); border-color: transparent; }
+  html[data-theme] body.theme-citrus .tks-stock-link-icon { --metric-color: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-dashboard button:hover { border-color: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-dashboard button:focus-visible { outline-color: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-panel { border-radius: 4px; }
+  html[data-theme] body.theme-citrus .tks-stock-panel h2 {
+    font-size: 1.2rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+    padding-left: .6rem; border-left: 4px solid #f97316;
+  }
+  html[data-theme] body.theme-citrus .tks-stock-activity dd,
+  html[data-theme] body.theme-citrus .tks-stock-expiry strong { font-family: var(--ind-display); font-size: 1.15rem; }
+  html[data-theme] body.theme-citrus .tks-stock-activity dt svg { color: #f97316; }
+  html[data-theme] body.theme-citrus .tks-stock-track { border-radius: 0; height: .45rem; }
+  html[data-theme] body.theme-citrus .tks-stock-track i { background: #16a34a; }
+  html[data-theme] body.theme-citrus .tks-stock-track i[data-tone="warning"] { background: #eab308; }
+  html[data-theme] body.theme-citrus .tks-stock-track i[data-tone="danger"] { background: #dc2626; }
+
+  html[data-theme] body.theme-citrus .trueblue-dashboard-overview { --dash-blue: #f97316; }
+  html[data-theme] body.theme-citrus .trueblue-dashboard-overview :is(.dash-work-card, .dash-metric, .dash-today-card, .dash-expiry-panel) { border-radius: 4px; }
+  html[data-theme] body.theme-citrus .dash-section-heading { font-family: var(--ind-display); text-transform: uppercase; letter-spacing: .05em; }
+}

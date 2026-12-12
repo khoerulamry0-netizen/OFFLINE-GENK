@@ -1,17 +1,19 @@
-export type UiAccent = 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'black' | 'custom';
+export type UiAccent = 'safety' | 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'black' | 'custom';
 
-export const UI_ACCENT_KEY = 'trueblue_wms_accent';
-export const UI_CUSTOM_ACCENT_KEY = 'trueblue_wms_custom_accent';
-export const DEFAULT_CUSTOM_ACCENT = '#2f6feb';
+// OFFLINE DIVISION keys: a fresh key so every browser starts on the Industrial safety-orange accent.
+export const UI_ACCENT_KEY = 'offline_wms_accent';
+export const UI_CUSTOM_ACCENT_KEY = 'offline_wms_custom_accent';
+export const DEFAULT_UI_ACCENT: UiAccent = 'safety';
+export const DEFAULT_CUSTOM_ACCENT = '#f97316';
 
-const accents: UiAccent[] = ['default', 'blue', 'green', 'yellow', 'pink', 'orange', 'purple', 'black', 'custom'];
+const accents: UiAccent[] = ['safety', 'default', 'blue', 'green', 'yellow', 'pink', 'orange', 'purple', 'black', 'custom'];
 
 export function readUiAccent(): UiAccent {
   try {
     const value = localStorage.getItem(UI_ACCENT_KEY) as UiAccent | null;
-    return value && accents.includes(value) ? value : 'blue';
+    return value && accents.includes(value) ? value : DEFAULT_UI_ACCENT;
   } catch {
-    return 'blue';
+    return DEFAULT_UI_ACCENT;
   }
 }
 
