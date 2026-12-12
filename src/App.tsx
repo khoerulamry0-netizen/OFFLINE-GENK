@@ -119,6 +119,7 @@ const CourierManifestManager = React.lazy(() => import('./components/CourierMani
 const MarketplaceWebhook = React.lazy(() => import('./components/MarketplaceWebhook'));
 const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterheadSettings'));
 const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'));
+const StockOpnameScan = React.lazy(() => import('./components/StockOpnameScan'));
 
 export default function App() {
   const { t, language, setLanguage } = useLanguage();
@@ -3454,6 +3455,11 @@ export default function App() {
         </AnimatePresence>
 
         {/* Persistent Cek Fisik (DCC) container: Keeps component alive when user navigates to other tabs */}
+        {activeTab === 'so-scan' && ['Operator Opname', 'Admin', 'Administrator', 'Viewer'].includes(currentUser?.role || '') && (
+          <React.Suspense fallback={<p className="p-4 text-sm text-slate-400">Memuat Stock Opname Scan…</p>}>
+            <StockOpnameScan key={getActiveBranch()} currentUser={currentUser} stock={stock} catalog={catalog} warehouses={warehouses} />
+          </React.Suspense>
+        )}
         {activeTab === 'count-barang' && ['Operator Opname', 'Admin', 'Administrator', 'Viewer'].includes(currentUser?.role || '') && (
           <ItemCountIntake key={getActiveBranch()} branch={getActiveBranch()} stock={stock} catalog={catalog} audits={audits}
             userId={currentUser?.id} isAdmin={['Admin', 'Administrator'].includes(currentUser?.role || '')}

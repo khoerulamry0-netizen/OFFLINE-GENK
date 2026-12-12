@@ -54,6 +54,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
        { id: 'branch-transfer', label: 'Transfer Cabang', icon: Truck, roles: management },
        { id: 'count-barang', label: 'Count Barang', icon: ClipboardList, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'daily-cycle-count', label: t('nav.stockOpname'), icon: Calendar, roles: [...management, 'Viewer', 'Operator Opname'] },
+       { id: 'so-scan', label: 'Stock Opname Scan', icon: ClipboardCheck, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] },
        { id: 'stock-accuracy', label: t('nav.stockAccuracy'), icon: ClipboardCheck, roles: [...management, 'Viewer'] }
      ]
