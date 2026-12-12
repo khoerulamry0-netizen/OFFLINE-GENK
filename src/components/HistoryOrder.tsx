@@ -1,6 +1,9 @@
 import {createPortal} from 'react-dom';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import ShippingReceiptModal,{type ShippingOrderData} from './ShippingReceiptModal';
+import { useGrnLetterhead } from '../hooks/useGrnLetterhead';
+import { getActiveBranch } from '../supabase';
+import { buildSuratJalan, printHtmlDocument, suratJalanHtml } from '../utils/suratJalan';
 import {getOrderStageHistory} from '../utils/orderStageHistory';
 import {resolveItemBasketCodes} from '../utils/masterBasketTracker';
 import {
@@ -75,6 +78,13 @@ export default function HistoryOrder({
   const [receiptOrder,setReceiptOrder]=useState<ShippingOrderData|null>(null);
   const getBatchKey = (item: OutboundItem) =>
     item.batchNumber?.trim() || item.referenceNumber?.trim() || item.orderNumber?.trim() || 'TANPA-BATCH';
+
+  const kop = useGrnLetterhead();
+  const printSuratJalan = (items: OutboundItem[], batchLabel?: string) => {
+    const sj = buildSuratJalan(items, getActiveBranch(), batchLabel);
+    if (!sj) { alert('Tidak ada barang aktif untuk dicetak di surat jalan.'); return; }
+    printHtmlDocument(suratJalanHtml(sj, kop, kop.logoDataUrl || window.location.origin + '/wms-logo.png'));
+  };
 
   const openReceiptForItems = (items: OutboundItem[], batchLabel?: string) => {
     const activeItems = items.filter(i => i.status !== 'Cancelled');
@@ -830,6 +840,7 @@ export default function HistoryOrder({
               </td>
               <td className="py-2.5 px-4 text-center whitespace-nowrap font-mono text-slate-300">
                 {item.expiredDate}
+                {item.productionCode && <div className="text-[10px] font-bold text-amber-300" title="Kode Produksi">PC: {item.productionCode}</div>}
               </td>
               <td className="py-2.5 px-4 text-right font-bold text-rose-400 font-mono">
                 {formatNumber(item.qty)}
@@ -1045,6 +1056,17 @@ export default function HistoryOrder({
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print Resi Order
+              </button>
+            )}
+            {orderGroup.orderStatus !== 'Cancelled' && (
+              <button
+                type="button"
+                onClick={() => printSuratJalan(orderGroup.items, orderGroup.batchKey)}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
+                title={`Print surat jalan untuk order ${orderGroup.displayOrderLabel}`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Surat Jalan
               </button>
             )}
 
@@ -1780,6 +1802,17 @@ export default function HistoryOrder({
                             Print Resi Batch
                           </button>
                         )}
+                        {group.groupStatus !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => printSuratJalan(group.items, group.batchKey)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-300 transition-colors cursor-pointer"
+                            title={`Cetak surat jalan untuk seluruh item di Batch ${group.batchKey}`}
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Surat Jalan Batch
+                          </button>
+                        )}
 
                         {(currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') &&
                           cancellableInBatch.length > 0 && (
@@ -2083,6 +2116,7 @@ export default function HistoryOrder({
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap font-mono">
                         {item.expiredDate}
+                        {item.productionCode && <div className="text-[10px] font-bold text-amber-300" title="Kode Produksi">PC: {item.productionCode}</div>}
                       </td>
                       <td className="py-3 px-4 text-center font-mono font-bold text-slate-200">
                         {item.location}
