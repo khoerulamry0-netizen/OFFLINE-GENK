@@ -69,6 +69,8 @@ export function getMonthlyTurnover(orders: OutboundItem[], catalog: CatalogItem[
   const catalogMap = buildCatalogLookupMap(catalog);
   for (const order of orders) {
     if (order.status !== 'Completed' || !Number.isFinite(order.qty) || order.qty <= 0) continue;
+    // Transfer Cabang goes through picking/packing but is not a sale.
+    if (order.orderSource === 'BRANCH_TRANSFER' || order.branchTransferId) continue;
     const timestamp = Date.parse(order.completedAt || order.packedAt || order.timestamp);
     if (!Number.isFinite(timestamp) || timestamp > now.getTime()) continue;
     const row = byMonth.get(monthInJakarta.format(timestamp));

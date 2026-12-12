@@ -2615,6 +2615,11 @@ export default function App() {
           setOrderHistory(rows);
         }
       }
+      // Transfer Cabang: once every order of the transfer is packed, mark the transfer as shipped.
+      const packedTransferIds=new Set(updates.filter(u=>!u.isPicking).flatMap(u=>planned.orders.filter(o=>o.referenceNumber===u.refNum&&o.branchTransferId&&o.status==='Completed').map(o=>o.branchTransferId as string)));
+      for(const transferId of packedTransferIds){
+        void supabase?.rpc('branch_transfer_action',{p_id:transferId,p_action:'ship_picked',p_source:null,p_destination:null,p_items:null,p_notes:''}).then(({error})=>{if(error)console.warn('Transfer cabang belum ditandai dikirim:',error.message);});
+      }
       return true;
     }catch(error:any){alert('Order belum diselesaikan: '+(error.message||'Penyimpanan gagal. Muat data terbaru.'));return false;}
     finally{orderCompletionBusy.current=false;}
@@ -3191,7 +3196,7 @@ export default function App() {
 
           {activeTab === 'branch-transfer' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
             <motion.div key="branch-transfer" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
-              <BranchTransfers currentUser={currentUser} embedded />
+              <BranchTransfers currentUser={currentUser} embedded orderHistory={orderHistory} onCreatePickingOrders={handleProcessOutbound} />
             </motion.div>
           )}
 

@@ -2037,6 +2037,9 @@ export default function HistoryOrder({
                         ) : (
                           <span className="text-slate-500 font-normal italic">N/A</span>
                         )}
+                        {(item.orderSource === 'BRANCH_TRANSFER' || item.branchTransferId) && (
+                          <span className="mt-1 inline-block rounded bg-violet-500/20 px-2 py-0.5 text-[10px] font-black tracking-wide text-violet-300" title="Transfer antar cabang, bukan penjualan">TRANSFER CABANG · BUKAN PENJUALAN</span>
+                        )}
                         {resolveCustomerPhone(item) && (
                           <div className="flex items-center gap-1 mt-1 text-[11px] font-mono font-normal text-emerald-300">
                             <Phone className="w-3 h-3 text-emerald-400 shrink-0" />

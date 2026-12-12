@@ -104,6 +104,9 @@ export interface OutboundItem {
   bundleSkuId?: string;
   /** Number of bundles ordered on the original line. */
   bundleQty?: number;
+  /** Set when the order is a Transfer Cabang moved through Picking/Packing B2B (not a sale). */
+  branchTransferId?: string;
+  branchTransferDestination?: string;
 }
 
 export type BranchOperationType = 'B2B' | 'ONLINE' | 'HYBRID';

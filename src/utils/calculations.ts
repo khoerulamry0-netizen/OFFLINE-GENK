@@ -859,7 +859,7 @@ export function getCompletedOutbound(orders:OutboundItem[],now=new Date()):Outbo
  return orders.filter(o=>{const when=Date.parse(o.completedAt||o.packedAt||o.timestamp);return o.status==='Completed'&&Number.isFinite(o.qty)&&o.qty>0&&when>=since&&when<=now.getTime()});
 }
 export function updateMovementSales(orders:OutboundItem[],now=new Date()){
- const result:Record<string,number>={};for(const o of getCompletedOutbound(orders,now)){const key=o.skuId.trim().toUpperCase();result[key]=(result[key]||0)+o.qty}MOVEMENT_SALES=result;
+ const result:Record<string,number>={};for(const o of getCompletedOutbound(orders,now)){if(o.orderSource==='BRANCH_TRANSFER'||o.branchTransferId)continue;const key=o.skuId.trim().toUpperCase();result[key]=(result[key]||0)+o.qty}MOVEMENT_SALES=result;
 }
 export function getProductCategory(skuId:string,_skuName?:string):string{const qty=MOVEMENT_SALES[skuId?.trim().toUpperCase()]||0;return qty>=100?'FAST MOVING':qty>=10?'MEDIUM':qty>0?'SLOW MOVING':'BELUM ADA OUTBOUND';}
 export function getStockStatus(item: Pick<StockItem, 'expiredDate' | 'status' | 'location'>): string {
