@@ -41,3 +41,18 @@ test('ED typed as a real Excel date still matches', () => {
   const { rows } = parseBranchTransferSheet(readWorkbookMatrices(back)[0].rows);
   assert.deepEqual(planBranchTransferLines(rows, stocks, []).lines, [{ stock_id: 'b', qty: 3 }]);
 });
+
+import { parseBranchTransferPaste } from '../src/utils/branchTransferImport.ts';
+
+test('bulk copy: pasted cells with a header row', () => {
+  const { rows } = parseBranchTransferPaste('SKU ID\tQty\tLokasi Asal\nsku1\t4\tE2\nSKU2\t1\t');
+  assert.deepEqual(rows.map(r => [r.rowNo, r.sku, r.qty, r.location]), [[2, 'SKU1', 4, 'E2'], [3, 'SKU2', 1, '']]);
+});
+
+test('bulk copy: pasted cells without a header use SKU | Qty | Lokasi | ED | Kode Produksi', () => {
+  const { rows, error } = parseBranchTransferPaste('SKU1\t12\r\nSKU2\t1\t\t\tP1\n\n');
+  assert.equal(error, undefined);
+  assert.deepEqual(rows.map(r => [r.rowNo, r.sku, r.qty, r.pc]), [[1, 'SKU1', 12, ''], [2, 'SKU2', 1, 'P1']]);
+  assert.deepEqual(planBranchTransferLines(rows, stocks, []).lines, [{ stock_id: 'b', qty: 10 }, { stock_id: 'a', qty: 2 }, { stock_id: 'c', qty: 1 }]);
+  assert.match(parseBranchTransferPaste('  \n').error, /Belum ada/);
+});

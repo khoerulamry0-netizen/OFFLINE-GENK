@@ -45,6 +45,20 @@ export function parseBranchTransferSheet(matrix: unknown[][]): { rows: BranchImp
   return { rows: [], error: 'Judul kolom tidak ditemukan. Minimal harus ada kolom "SKU ID" dan "Qty".' };
 }
 
+/**
+ * Text copied from Excel / Google Sheets (tab separated; ";" or "," also accepted). A header row is optional:
+ * without one the columns are read as SKU ID, Qty, Lokasi Asal, ED, Kode Produksi.
+ */
+export function parseBranchTransferPaste(text: string): { rows: BranchImportRow[]; error?: string } {
+  const matrix = text.split(/\r?\n/).filter(line => line.trim()).map(line =>
+    (line.includes('\t') ? line.split('\t') : line.includes(';') ? line.split(';') : line.split(',')).map(cell => cell.trim()));
+  if (!matrix.length) return { rows: [], error: 'Belum ada data yang ditempel.' };
+  const withHeader = parseBranchTransferSheet(matrix);
+  if (!withHeader.error) return withHeader;
+  const parsed = parseBranchTransferSheet([['SKU ID', 'Qty', 'Lokasi Asal', 'ED', 'Kode Produksi'], ...matrix]);
+  return { rows: parsed.rows.map(r => ({ ...r, rowNo: r.rowNo - 1 })) };
+}
+
 const edSortKey = (ed: string) => {
   const dmy = normalizeDateToDmy(ed);
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dmy || '');
