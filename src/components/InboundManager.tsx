@@ -52,6 +52,7 @@ import {
   planPartialInboundBackorder,
 } from '../utils/inboundGrn';
 import * as XLSX from 'xlsx';
+import { parseInboundPaste } from '../utils/inboundPaste';
 import {
   Truck,
   PackageCheck,
@@ -372,6 +373,7 @@ export default function InboundManager({
   const [notes, setNotes] = useState('ASN / Outstanding Inbound');
   const [inputText, setInputText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [bulkPasteText, setBulkPasteText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parsedRows, setParsedRows] = useState<ParsedInboundRow[]>([]);
 
@@ -602,18 +604,8 @@ export default function InboundManager({
   };
 
 
-  const processExcelFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rows: any[] = XLSX.utils.sheet_to_json(worksheet);
-        if (rows.length === 0) {
-          alert('File Excel/CSV tidak memiliki data baris untuk diproses.');
-          return;
-        }
+  // Shared by Excel upload and Bulk Copy (paste): header-keyed rows -> inbound text lines.
+  const importInboundRows = (rows: any[], sourceLabel: string): number => {
         const lines: string[] = [];
         let detectedPo = '';
         let detectedSupplier = '';
@@ -680,16 +672,38 @@ export default function InboundManager({
         if (detectedSupplier && (!supplierName || supplierName === 'Supplier Contoh')) setSupplierName(detectedSupplier);
         if (lines.length > 0) {
           setInputText(prev => (prev ? `${prev}\n${lines.join('\n')}` : lines.join('\n')));
-          alert(`✓ ${lines.length} baris SKU dimuat dari file "${file.name}"!`);
+          alert(`✓ ${lines.length} baris SKU dimuat dari ${sourceLabel}!`);
         } else {
-          alert('Format kolom tidak terdeteksi. Pastikan file memuat minimal kolom SKU ID / Nama Barang dan Qty.');
+          alert('Format kolom tidak terdeteksi. Pastikan data memuat minimal kolom SKU ID / Nama Barang dan Qty.');
         }
+        return lines.length;
+  };
+
+  const processExcelFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows: any[] = XLSX.utils.sheet_to_json(worksheet);
+        if (rows.length === 0) {
+          alert('File Excel/CSV tidak memiliki data baris untuk diproses.');
+          return;
+        }
+        importInboundRows(rows, `file "${file.name}"`);
       } catch (err) {
         console.error('Error reading file:', err);
         alert('Gagal membaca file. Pastikan file berformat Excel (.xlsx, .xls) atau .csv');
       }
     };
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleBulkPaste = () => {
+    const rows = parseInboundPaste(bulkPasteText);
+    if (!rows.length) { alert('Belum ada baris yang di-paste.'); return; }
+    if (importInboundRows(rows, `Bulk Copy (${rows.length} baris)`) > 0) setBulkPasteText('');
   };
 
   const handleExcelFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -3652,6 +3666,18 @@ export default function InboundManager({
                       <Upload className="w-6 h-6 text-emerald-400 mx-auto mb-2" />
                       <h4 className="text-sm font-bold text-slate-200">Klik atau Tarik File Excel (.xlsx, .xls)</h4>
                       <p className="text-[11px] text-slate-500 mt-1">Kolom wajib: SKU ID (atau Barcode) dan Qty. Kolom lain opsional, lihat sheet PETUNJUK di template.</p>
+                    </div>
+                    <div className="mt-3 rounded-2xl border border-slate-700 bg-slate-950/50 p-4 space-y-2">
+                      <label htmlFor="inbound-bulk-paste" className="block text-sm font-bold text-slate-200">Bulk Copy dari Excel / Google Sheets</label>
+                      <p className="text-[11px] text-slate-500">Blok baris di Excel (sertakan baris judul kolom), Ctrl+C, lalu Ctrl+V di sini. Tanpa judul kolom: SKU ID, Qty, ED, Lokasi Rak, Kode Produksi.</p>
+                      <textarea id="inbound-bulk-paste" value={bulkPasteText} onChange={e => setBulkPasteText(e.target.value)} rows={5} spellCheck={false}
+                        placeholder={'SKU ID\tQty\tED Barang\tLokasi Rak\nHC010\t120\t21/06/2029\tE4-01-01'}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 font-mono text-xs text-slate-200" />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500">{bulkPasteText.trim() ? `${parseInboundPaste(bulkPasteText).length} baris terbaca` : ''}</span>
+                        <button type="button" onClick={handleBulkPaste} disabled={!bulkPasteText.trim()}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Proses Paste</button>
+                      </div>
                     </div>
                   </div>
 
