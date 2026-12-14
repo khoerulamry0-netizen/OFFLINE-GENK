@@ -1,7 +1,7 @@
 import {readAllRows} from './utils/readAllRows';
 import {applyRevisionSnapshot, createLatestReadCoordinator, publishSnapshotWithRevisions, runReadRequest, StaleReadError, type ReadRequest} from './utils/readRequestSafety';
 import { displayAccountId } from './accountId';
-import {isStockItem, type BranchOperationType, type CatalogItem} from './types';
+import {isStockItem, type BranchOperationType, type CatalogItem, type StockItem} from './types';
 import { normalizeBranchOperationType } from './utils/orderType';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerScanRpc } from './utils/serverScanRpc';
@@ -461,6 +461,27 @@ export async function fetchBranchOperationType(branchId: string): Promise<Branch
   } catch {
     return 'HYBRID';
   }
+}
+
+/** Stock rows of one branch (read-only, as RLS allows), for the all-branch stock export. */
+export async function fetchBranchStock(branchId: string): Promise<StockItem[]> {
+  const cleanBranchId = String(branchId || '').trim();
+  if (!cleanBranchId) throw new Error('Cabang tidak valid.');
+  const client = requireClient();
+  const rows = await readAllRows<{ document_id: string; payload: Record<string, unknown> }>(
+    () =>
+      client
+        .from('wms_documents')
+        .select('document_id,payload')
+        .eq('collection_name', 'stock')
+        .eq('branch_id', cleanBranchId),
+    'document_id',
+    () => true,
+    500
+  );
+  return rows
+    .filter(row => !row.document_id.startsWith('SYSTEM_') && isStockItem(row.payload))
+    .map(row => row.payload as unknown as StockItem);
 }
 
 export async function fetchBranchCatalog(branchId: string): Promise<CatalogItem[]> {

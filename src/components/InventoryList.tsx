@@ -3,7 +3,8 @@ import InventoryStockTable from './InventoryStockTable';
 import {getInventorySkuTotals,groupStockBySku,inventoryDateLabel,inventoryStatus,inventoryMovementLabel} from '../utils/inventoryView';
 import StockPurge from './StockPurge';
 import ModalFrame from './ModalFrame';
-import {getActiveBranch} from '../supabase';
+import {fetchAccessibleBranches,fetchBranchStock,getActiveBranch} from '../supabase';
+import {buildAllBranchStockSheets} from '../utils/allBranchStockExport';
 import {getStockStatus,isStockPickable,normalizeProductionCode} from '../utils/calculations';
 import {findLockedStockViolations,keepOtherWarehouses,lotCanonicalId,sameWarehouse} from '../utils/stockImportGuard';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -1125,6 +1126,34 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
   const endRowIndex = isAllPages ? totalFilteredRows : Math.min(validCurrentPage * pageSize, totalFilteredRows);
 
   // Export to Excel helper
+  const [exportingAllBranches, setExportingAllBranches] = useState(false);
+  const handleExportAllBranches = async () => {
+    if (exportingAllBranches) return;
+    setExportingAllBranches(true);
+    try {
+      const branches = await fetchAccessibleBranches();
+      if (!branches.length) { alert('Tidak ada cabang yang bisa dibaca akun ini.'); return; }
+      const withStock = [];
+      for (const branch of branches) withStock.push({ id: branch.id, name: branch.name, stock: await fetchBranchStock(branch.id) });
+      const { detail, summary } = buildAllBranchStockSheets(withStock, catalog);
+      if (!detail.length) { alert('Belum ada data stok di cabang mana pun.'); return; }
+      const workbook = XLSX.utils.book_new();
+      const summarySheet = XLSX.utils.json_to_sheet(summary);
+      summarySheet['!cols'] = [{wch:15},{wch:18},{wch:40},...withStock.map(() => ({wch:10})),{wch:18}];
+      const detailSheet = XLSX.utils.json_to_sheet(detail);
+      detailSheet['!cols'] = [{wch:9},{wch:24},{wch:15},{wch:18},{wch:40},{wch:14},{wch:14},{wch:14},{wch:16},{wch:10},{wch:16}];
+      XLSX.utils.book_append_sheet(workbook, summarySheet, 'Ringkasan per SKU');
+      XLSX.utils.book_append_sheet(workbook, detailSheet, 'Detail per Lokasi');
+      const timestamp = new Date().toISOString().substring(0, 10);
+      XLSX.writeFile(workbook, `Data_Stok_Semua_Cabang_${timestamp}.xlsx`);
+    } catch (error) {
+      console.error(error);
+      alert('Gagal mengekspor stok semua cabang: ' + (error instanceof Error ? error.message : 'periksa koneksi.'));
+    } finally {
+      setExportingAllBranches(false);
+    }
+  };
+
   const handleExportExcel = () => {
     if (filteredStock.length === 0) {
       alert('Tidak ada data stok untuk diekspor.');
@@ -1388,6 +1417,15 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             {t('inv.exportExcel')} (.xlsx)
+          </button>
+          <button
+            onClick={() => void handleExportAllBranches()}
+            disabled={exportingAllBranches}
+            title="Export stok fisik semua cabang yang bisa diakses akun ini (ringkasan per SKU + detail per lokasi)"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#161B25] hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-xs border border-slate-800 transition-all cursor-pointer shadow-sm disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+            {exportingAllBranches ? 'Mengekspor semua cabang…' : 'Export Semua Cabang (.xlsx)'}
           </button>
           {(userRole === 'Administrator' || userRole === 'Admin') && (
             <button
