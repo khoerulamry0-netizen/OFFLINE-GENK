@@ -22,7 +22,7 @@ import { createScanServerSession } from '../utils/sortingServerSession';
 import type { ScanProgress } from '../utils/serverScanRpc';
 import type {OrderIssueReportInput, OrderSessionData, OrderSessionResult} from '../utils/orderSession';
 import { useLanguage } from '../i18n/LanguageContext';
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { StockItem, OutboundItem, Warehouse, ChannelOperationType, CatalogItem } from '../types';
 import UnassignedOrdersBanner from './UnassignedOrdersBanner';
 import { resolveOrderType } from '../utils/orderType';
@@ -78,7 +78,6 @@ import HistoryOrder from './HistoryOrder';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import { nextPackingBoxNumber, orderInvoiceNumber } from '../utils/orderReceipt';
 import { isBranchTransferOrder } from '../utils/branchTransferOrders';
-import { checkTypedProductionCodes, needsProductionCode, rowsForProductionCode } from '../utils/packingProductionCode';
 import OrderFileImport from './OrderFileImport';
 import { buildBundleMap, expandBundleLine } from '../utils/bundles';
 import { OrderAgeBadge, OrderAgeSummary } from './OrderAgeBadge';
@@ -425,9 +424,6 @@ export default function BulkOutbound({
   const [activePackingRef, setActivePackingRef] = useState<string | null>(null);
   const [lastPackedOrder, setLastPackedOrder] = useState<any | null>(null);
   const [activeBox, setActiveBox] = useState('BOX-001');
-  // Validasi kode produksi: setelah scan SKU yang punya kode produksi, scan berikutnya wajib kode produksinya.
-  const [pendingPcScan, setPendingPcScan] = useState<{ skuId: string; skuName: string; qty: number; allowNoCode: boolean } | null>(null);
-  useEffect(() => { setPendingPcScan(null); }, [activePackingRef]);
   // B2B packing: No Invoice + total carton diisi packer, tercetak di resi tiap box ("CTN 1 FROM 5").
   const [packingLabel, setPackingLabel] = useState<{ invoiceNumber: string; cartonTotal: string }>({ invoiceNumber: '', cartonTotal: '' });
   const packingBoxes = useRef<Record<string, NonNullable<OutboundItem['packingBoxes']>>>({});
@@ -1045,26 +1041,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         triggerBeep();
       };
 
-      // Step 2: the SKU was scanned and has production codes; this scan must be the code on the packaging.
-      if (pendingPcScan) {
-        const skuRows = orderItems.filter(item => sameSku(item, pendingPcScan.skuId));
-        const pcRows = rowsForProductionCode(skuRows, barcode);
-        if (pcRows.length) {
-          setPendingPcScan(null);
-          const code = pcRows[0].productionCode?.trim();
-          addPacked(pcRows, pendingPcScan.qty, `SKU ${pendingPcScan.skuId} · Kode Produksi ${code || 'tanpa kode'}`);
-          return;
-        }
-        const otherSku = findSkuId(barcode) || barcode;
-        if (!orderItems.some(item => sameSku(item, otherSku))) {
-          setPackingScanError(`❌ Kode Produksi ${barcode} tidak sesuai untuk SKU ${pendingPcScan.skuId} di order ini. Cek kode di kemasan lalu scan lagi.`);
-          setPackingScanSuccess(null);
-          setPackingManualCode('');
-          triggerErrorSound();
-          return;
-        }
-        setPendingPcScan(null); // a different SKU of this order was scanned: start over with it
-      }
 
       const skuId = findSkuId(barcode) || barcode;
       const matchingItems = orderItems.filter(item => sameSku(item, skuId));
@@ -1074,16 +1050,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         triggerErrorSound();
         return;
       }
-      const openRows = matchingItems.filter(item => packedOf([item]) < item.qty);
-      if (openRows.length && needsProductionCode(openRows)) {
-        setPendingPcScan({ skuId: matchingItems[0].skuId, skuName: matchingItems[0].skuName, qty: qtyToAdd, allowNoCode: openRows.some(item => !item.productionCode?.trim()) });
-        setPackingScanSuccess(`SKU ${matchingItems[0].skuId} dikenali. Sekarang scan / ketik KODE PRODUKSI yang tertera di kemasan${openRows.some(item => !item.productionCode?.trim()) ? ' (ketik - untuk barang tanpa kode)' : ''}.`);
-        setPackingScanError(null);
-        setPackingManualCode('');
-        triggerBeep();
-        return;
-      }
-      addPacked(matchingItems, qtyToAdd, `SKU ${matchingItems[0].skuId}`);
       return;
     }
     if (!SERVER_SCAN_ENABLED || !packingTask || !packingReady || !barcode) {
@@ -1108,8 +1074,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     const totalOrderQty = items.reduce((sum, i) => sum + i.qty, 0);
     const clampedQty = Math.max(0, Math.min(targetQty, totalOrderQty));
     let remainingToSet = clampedQty;
-    const alreadyPacked = items.reduce((sum, item) => sum + (packingScannedQty[item.id] || 0), 0);
-    if (clampedQty > alreadyPacked && !confirmTypedProductionCodes(items)) return;
 
     if (usesPackingBoxes && !allocatePackingBox(items, clampedQty)) return;
     if (!usesPackingBoxes) setPackingScannedQty(prev => {
@@ -1129,21 +1093,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     triggerBeep();
   };
 
-  /** Shortcut paths (manual qty / validate all): packer types the SKU's production codes from the packaging. */
-  const confirmTypedProductionCodes = (items: OutboundItem[]): boolean => {
-    if (!needsProductionCode(items)) return true;
-    const sku = items[0].skuId;
-    const count = new Set(items.map(item => item.productionCode?.trim().toUpperCase()).filter(Boolean)).size;
-    const typed = window.prompt(`Validasi Kode Produksi SKU ${sku}\nKetik ${count > 1 ? `semua ${count} kode produksi (pisahkan dengan koma)` : 'kode produksi'} yang tertera di kemasan:`);
-    if (typed === null) return false;
-    const result = checkTypedProductionCodes(items, typed);
-    if (result.ok) return true;
-    setPackingScanSuccess(null);
-    setPackingScanError(`❌ Kode Produksi SKU ${sku} tidak sesuai${result.extra.length ? ` (${result.extra.join(', ')} tidak ada di order)` : ''}${result.missing ? `, ${result.missing} kode belum diketik` : ''}. Cek kemasan lalu ulangi.`);
-    triggerErrorSound();
-    return false;
-  };
-
   const handleValidateAllSkus = () => {
     if (packingBusyRef.current) return;
     const activeOrder = pendingOrders.find(ord => ord.referenceNumber === activePackingRef);
@@ -1153,10 +1102,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     activeOrder.items.forEach(item => {
       nextScanned[item.id] = item.qty;
     });
-    // Every SKU with production codes must have its codes confirmed before the shortcut validates it.
-    const skuGroups = new Map<string, OutboundItem[]>();
-    for (const item of activeOrder.items) skuGroups.set(item.skuId.toUpperCase(), [...(skuGroups.get(item.skuId.toUpperCase()) || []), item]);
-    for (const rows of skuGroups.values()) if (!confirmTypedProductionCodes(rows)) return;
 
     if (usesPackingBoxes) {
       for (const item of activeOrder.items) if (!allocatePackingBox([item], item.qty)) return;
@@ -2075,8 +2020,6 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {activeModeTab === 'validate' && currentUser?.role !== 'Picker' && (
         <BulkPackingView
           activeBox={activeBox}
-          pendingPcScan={pendingPcScan}
-          onCancelPendingPc={() => { setPendingPcScan(null); setPackingScanSuccess(null); }}
           packingLabel={packingLabel}
           setPackingLabel={setPackingLabel}
           activePackingRef={activePackingRef}

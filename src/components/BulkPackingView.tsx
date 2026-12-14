@@ -39,8 +39,6 @@ export interface BulkPackingViewProps {
   packerPendingOrders: BulkPendingOrder[];
   packingBoxes: React.RefObject<Record<string, { boxNumber: string; qty: number; }[]>>;
   packingLabel: { invoiceNumber: string; cartonTotal: string };
-  pendingPcScan: { skuId: string; skuName: string; qty: number; allowNoCode: boolean } | null;
-  onCancelPendingPc: () => void;
   setPackingLabel: React.Dispatch<React.SetStateAction<{ invoiceNumber: string; cartonTotal: string }>>;
   packingBusy: boolean;
   packingFilter: "all" | "pending" | "completed";
@@ -99,8 +97,6 @@ export default function BulkPackingView({
   packingBoxes,
   packingLabel,
   setPackingLabel,
-  pendingPcScan,
-  onCancelPendingPc,
   packingBusy,
   packingFilter,
   packingFinished,
@@ -582,12 +578,6 @@ export default function BulkPackingView({
                                         <strong className="text-slate-400">Rak:</strong> 
                                         <span className="font-mono font-bold text-white bg-slate-800 px-1.5 py-0.5 rounded text-[10px]">{locationText}</span>
                                       </span>
-                                      {pcMap.size > 0 && <span className="flex flex-wrap items-center gap-1">
-                                        <strong className="text-slate-400">Kode Prod.:</strong>
-                                        {Array.from(pcMap, ([pc, info]) => <span key={pc} className={`font-mono font-bold px-1.5 py-0.5 rounded text-[10px] border ${info.scanned >= info.qty ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-amber-300 border-amber-500/40 bg-amber-500/10'}`}>
-                                          {pc}{pcMap.size > 1 || info.qty !== merged.totalQty ? ` (${formatNumber(info.scanned)}/${formatNumber(info.qty)})` : ''}
-                                        </span>)}
-                                      </span>}
                                       <span className="flex items-center gap-1">
                                         <strong className="text-slate-400">Expired:</strong> 
                                         {isEditingExp ? (
@@ -657,6 +647,17 @@ export default function BulkPackingView({
                                           </div>
                                         )}
                                       </span>
+                                      {pcMap.size > 0 && <span className="flex items-center gap-1">
+                                        <strong className="text-slate-400">Kode Prod.:</strong>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {Array.from(pcMap, ([pc, info]) => (
+                                            <div key={pc} className="flex items-center gap-1 bg-slate-900/80 border border-slate-800 px-2 py-0.5 rounded-md text-[10px] font-mono">
+                                              <span className="text-amber-400 font-bold">{pc}</span>
+                                              <span className="text-emerald-400 font-extrabold">({info.qty} pcs)</span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </span>}
                                     </div>
                                   </div>
     
@@ -842,16 +843,11 @@ export default function BulkPackingView({
                               <p className="text-[10px] font-bold text-slate-550 uppercase tracking-widest mb-3 z-0">
                                 LASER BARCODE / SCANNER AKTIF
                               </p>
-                              {pendingPcScan && <div role="status" className="relative z-20 mb-3 w-full rounded-lg border-2 border-amber-400 bg-amber-500/15 px-3 py-2 text-center text-xs font-bold text-amber-200">
-                                LANGKAH 2: scan / ketik <span className="underline">KODE PRODUKSI</span> di kemasan SKU {pendingPcScan.skuId} ({pendingPcScan.qty} pcs)
-                                {pendingPcScan.allowNoCode && <span className="block font-normal">Ketik - bila barangnya tanpa kode produksi.</span>}
-                                <button type="button" onClick={onCancelPendingPc} className="ml-2 underline font-normal">batal</button>
-                              </div>}
     
                               <div className="wms-scan-field relative z-20 w-full flex items-center gap-2">
                                 <input
                                   type="text"
-                                  placeholder={pendingPcScan ? `Scan / ketik KODE PRODUKSI ${pendingPcScan.skuId}...` : 'Input SKU / Scan Barcode...'} data-wms-scan="submit"
+                                  placeholder="Input SKU / Scan Barcode..." data-wms-scan="submit"
                                   value={packingManualCode}
                                   disabled={SERVER_SCAN_ENABLED ? (!packingReady || packingBusy) : packingBusy}
                                   onChange={(e) => setPackingManualCode(e.target.value)}
