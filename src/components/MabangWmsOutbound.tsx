@@ -48,6 +48,7 @@ import BasketLabelGeneratorModal from './BasketLabelGeneratorModal';
 import MasterBasketMonitorModal from './MasterBasketMonitorModal';
 import OrderIssueModal from './OrderIssueModal';
 import ShippingReceiptModal, { type ShippingOrderData } from './ShippingReceiptModal';
+import { invoiceNumberFromPo, orderInvoiceNumber } from '../utils/orderReceipt';
 import MabangDeliveryScreen from './MabangDeliveryScreen';
 import MabangSortingScreen from './MabangSortingScreen';
 import MabangDistributionScreen from './MabangDistributionScreen';
@@ -1852,6 +1853,7 @@ export default function MabangWmsOutbound({
         orderNumber: finishedOrder.orderNumber,
         orderId: finishedOrder.orderId || getStoredOrderId(finishedOrder.items[0]) || finishedOrder.referenceNumber,
         noPo: finishedOrder.noPo,
+        invoiceNumber: orderInvoiceNumber(finishedOrder.items as OutboundItem[]) || invoiceNumberFromPo(finishedOrder.noPo, finishedOrder.timestamp) || undefined,
         customerName: finishedOrder.customerName,
         customerPhone: finishedOrder.customerPhone,
         customerAddress: finishedOrder.customerAddress,
@@ -2118,6 +2120,7 @@ export default function MabangWmsOutbound({
         orderNumber: targetOrder.orderNumber,
         orderId: targetOrder.orderId || getStoredOrderId(targetOrder.items[0]) || targetOrder.referenceNumber,
         noPo: targetOrder.noPo,
+        invoiceNumber: orderInvoiceNumber(targetOrder.items as OutboundItem[]) || invoiceNumberFromPo(targetOrder.noPo, targetOrder.timestamp) || undefined,
         customerName: targetOrder.customerName,
         customerPhone: targetOrder.customerPhone,
         customerAddress: targetOrder.customerAddress,

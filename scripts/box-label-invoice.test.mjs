@@ -46,3 +46,11 @@ test('No Invoice is derived from No PO: OCI SI{year}/{month}/{PO} (WIB order dat
   const [noPo] = buildBoxReceipts([row('a', 'S1', [{ boxNumber: 'BOX-001', qty: 1 }])], 'CENTER');
   assert.equal(noPo.invoiceNumber, undefined);
 });
+
+test('every receipt path fills the invoice (Riwayat Order, online packing, modal fallback)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = f => readFileSync(new URL('../src/components/' + f, import.meta.url), 'utf8');
+  assert.match(src('HistoryOrder.tsx'), /invoiceNumber: orderInvoiceNumber\(sourceItems\)/);
+  assert.equal((src('MabangWmsOutbound.tsx').match(/invoiceNumber: orderInvoiceNumber\(/g) || []).length, 2);
+  assert.match(src('ShippingReceiptModal.tsx'), /order\?\.invoiceNumber\?\.trim\(\) \|\| invoiceNumberFromPo\(order\?\.noPo, order\?\.timestamp\)/);
+});

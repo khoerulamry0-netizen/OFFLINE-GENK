@@ -16,6 +16,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { formatNumber } from '../utils/calculations';
+import { invoiceNumberFromPo } from '../utils/orderReceipt';
 
 export interface ShippingOrderData {
   branchId?: string;
@@ -149,7 +150,7 @@ export default function ShippingReceiptModal({
   
   const resolvedCustomer = order?.customerName?.trim() || '-';
   // Kosong bila order tanpa No PO (bukan '-').
-  const resolvedInvoice = order?.invoiceNumber?.trim() || '';
+  const resolvedInvoice = order?.invoiceNumber?.trim() || invoiceNumberFromPo(order?.noPo, order?.timestamp);
   const cartonLabel = order?.cartonNumber ? `CTN ${order.cartonNumber}${order.cartonTotal ? ` FROM ${order.cartonTotal}` : ''}` : '';
   const resolvedAddress = order?.customerAddress?.trim() || '-';
   const resolvedPhone = order?.customerPhone?.trim() || '-';

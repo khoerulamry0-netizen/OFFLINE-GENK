@@ -1,6 +1,7 @@
 import {createPortal} from 'react-dom';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import ShippingReceiptModal,{type ShippingOrderData} from './ShippingReceiptModal';
+import { orderInvoiceNumber } from '../utils/orderReceipt';
 import { useGrnLetterhead } from '../hooks/useGrnLetterhead';
 import { getActiveBranch } from '../supabase';
 import { buildSuratJalan, printHtmlDocument, suratJalanHtml } from '../utils/suratJalan';
@@ -99,6 +100,7 @@ export default function HistoryOrder({
       orderNumber: pickField(i => i.orderNumber) || first.orderNumber,
       orderId: pickField(i => i.orderNumber) || first.referenceNumber || batchLabel,
       noPo: pickField(i => i.noPo) || first.noPo,
+      invoiceNumber: orderInvoiceNumber(sourceItems) || undefined,
       customerName: pickField(i => i.customerName) || first.customerName,
       customerAddress: pickField(i => i.customerAddress),
       customerPhone: pickField(i => i.customerPhone),
