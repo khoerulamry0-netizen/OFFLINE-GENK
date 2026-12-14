@@ -554,6 +554,14 @@ export default function BulkPackingView({
                                 });
                               });
                               const edBreakdown = Array.from(edMap.entries()).map(([date, info]) => ({ date, ...info }));
+                              // Kode produksi (batch code) per SKU, dengan qty & progres scan per kode.
+                              const pcMap = new Map<string, { qty: number; scanned: number }>();
+                              merged.items.forEach(sub => {
+                                const pc = sub.productionCode?.trim();
+                                if (!pc) return;
+                                const current = pcMap.get(pc) || { qty: 0, scanned: 0 };
+                                pcMap.set(pc, { qty: current.qty + sub.qty, scanned: current.scanned + (packingScannedQty[sub.id] || 0) });
+                              });
                               const expiredText = merged.expiredDates.length > 0 ? merged.expiredDates.join(', ') : 'N/A';
                               const isEditingExp = merged.items.some(sub => sub.id === editingItemId) || editingItemId === merged.skuId;
     
@@ -567,13 +575,19 @@ export default function BulkPackingView({
                                       <h4 className="text-xs font-bold text-slate-200">{merged.skuName}</h4>
                                     </div>
                                     {boxTotals.size > 0 && <p className="text-xs">{
-                                      Array.from(boxTotals, ([box, qty]) => box + ': ' + formatNumber(qty) + ' pcs').join(' ? ')
+                                      Array.from(boxTotals, ([box, qty]) => box + ': ' + formatNumber(qty) + ' pcs').join(' · ')
                                     }</p>}
                                     <div className="flex flex-wrap items-center gap-y-1 gap-x-3 text-[11px] text-slate-500">
                                       <span className="flex items-center gap-1">
                                         <strong className="text-slate-400">Rak:</strong> 
                                         <span className="font-mono font-bold text-white bg-slate-800 px-1.5 py-0.5 rounded text-[10px]">{locationText}</span>
                                       </span>
+                                      {pcMap.size > 0 && <span className="flex flex-wrap items-center gap-1">
+                                        <strong className="text-slate-400">Kode Prod.:</strong>
+                                        {Array.from(pcMap, ([pc, info]) => <span key={pc} className={`font-mono font-bold px-1.5 py-0.5 rounded text-[10px] border ${info.scanned >= info.qty ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-amber-300 border-amber-500/40 bg-amber-500/10'}`}>
+                                          {pc}{pcMap.size > 1 || info.qty !== merged.totalQty ? ` (${formatNumber(info.scanned)}/${formatNumber(info.qty)})` : ''}
+                                        </span>)}
+                                      </span>}
                                       <span className="flex items-center gap-1">
                                         <strong className="text-slate-400">Expired:</strong> 
                                         {isEditingExp ? (
