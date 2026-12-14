@@ -6,8 +6,10 @@ import { buildBoxReceipts } from '../utils/orderReceipt';
 import { getActiveBranch } from '../supabase';
 import ShippingReceiptModal, { type ShippingOrderData } from './ShippingReceiptModal';
 
-export default function BoxReceiptButtons({ items, currentUser, activeBox, onPrintActiveBox }: {
+export default function BoxReceiptButtons({ items, currentUser, activeBox, onPrintActiveBox, blockedReason }: {
   items: OutboundItem[];
+  /** When set, closing/printing the active box is disabled with this hint (e.g. invoice not filled). */
+  blockedReason?: string;
   currentUser?: UserAccount | null;
   activeBox?: string;
   onPrintActiveBox?: (boxNumber: string) => void;
@@ -28,12 +30,13 @@ export default function BoxReceiptButtons({ items, currentUser, activeBox, onPri
 
   return <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Resi per box">
     {activeBox ? <>
-      <button type="button" disabled={!receipts.length}
-        title={receipts.length ? 'Cetak label ' + activeBox + ' lalu lanjut ke box berikutnya' : 'Box ini masih kosong. Scan barang ke ' + activeBox + ' dulu.'}
+      <button type="button" disabled={!receipts.length || Boolean(blockedReason)}
+        title={blockedReason ? blockedReason + ' sebelum mencetak label box.' : receipts.length ? 'Cetak label ' + activeBox + ' lalu lanjut ke box berikutnya' : 'Box ini masih kosong. Scan barang ke ' + activeBox + ' dulu.'}
         className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
         onClick={() => { setClosing(true); setReceipt(receipts[0]); }}>
         <PackageCheck size={14} aria-hidden="true" /> Tutup Box & Cetak {activeBox}{receipts.length ? ` (${activeQty} pcs)` : ''}
       </button>
+      {blockedReason && receipts.length > 0 && <span className="text-xs font-bold text-amber-400">{blockedReason} sebelum cetak label.</span>}
       {packedBoxes.length > 0 && <select aria-label="Cetak ulang box"
         className="max-w-full rounded-lg border border-indigo-500/40 bg-transparent px-2 py-1.5 text-xs font-bold"
         value="" onChange={event => { setClosing(false); setReceipt(packedBoxes[Number(event.target.value)]); }}>

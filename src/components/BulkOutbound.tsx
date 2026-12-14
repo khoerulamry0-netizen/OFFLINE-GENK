@@ -423,6 +423,8 @@ export default function BulkOutbound({
   const [activePackingRef, setActivePackingRef] = useState<string | null>(null);
   const [lastPackedOrder, setLastPackedOrder] = useState<any | null>(null);
   const [activeBox, setActiveBox] = useState('BOX-001');
+  // B2B packing: No Invoice + total carton diisi packer, tercetak di resi tiap box ("CTN 1 FROM 5").
+  const [packingLabel, setPackingLabel] = useState<{ invoiceNumber: string; cartonTotal: string }>({ invoiceNumber: '', cartonTotal: '' });
   const packingBoxes = useRef<Record<string, NonNullable<OutboundItem['packingBoxes']>>>({});
   const usesPackingBoxes = channelMode === 'B2B' && !SERVER_SCAN_ENABLED;
   const [packingScannedQty, setPackingScannedQty] = useState<{ [itemId: string]: number }>({});
@@ -848,6 +850,10 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           ? [[item.id, item.packingBoxes] as const] : []
       )) : {};
       setActiveBox(Object.values(savedBoxes).flat().at(-1)?.boxNumber || 'BOX-001');
+      setPackingLabel({
+        invoiceNumber: ord.items.map(item => item.invoiceNumber?.trim()).find(Boolean) || '',
+        cartonTotal: String(ord.items.map(item => item.cartonTotal).find(n => Number.isSafeInteger(n) && (n as number) > 0) || ''),
+      });
       setActivePackingRef(ref);
       setPackingTask({ branch: getActiveBranch(), actor: myName, reference: ref, basket: ord.items[0]?.basketNumber?.trim() || '-' });
       packingBoxes.current = savedBoxes;
@@ -1128,11 +1134,23 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         return;
       }
       if (!onEditOrderHistoryBatch) return;
+      let labelFields: Pick<OutboundItem, 'invoiceNumber' | 'cartonTotal'> = {};
+      if (usesPackingBoxes) {
+        const invoiceNumber = packingLabel.invoiceNumber.trim();
+        const cartonTotal = Number(packingLabel.cartonTotal);
+        const usedBoxes = new Set(activeOrder.items.flatMap((item: OutboundItem) => (packingBoxes.current[item.id] || []).filter(box => box.qty > 0).map(box => box.boxNumber))).size;
+        const problem = !invoiceNumber ? 'Isi No Invoice dulu sebelum menyelesaikan packing.'
+          : !Number.isSafeInteger(cartonTotal) || cartonTotal < 1 ? 'Isi Total Carton (angka) sebelum menyelesaikan packing.'
+          : cartonTotal !== usedBoxes ? `Total Carton ${cartonTotal} tidak sama dengan jumlah box terisi (${usedBoxes}). Perbaiki dulu supaya label "CTN x FROM y" benar.`
+          : '';
+        if (problem) { setPackingScanSuccess(null); setPackingScanError(problem); triggerErrorSound(); return; }
+        labelFields = { invoiceNumber, cartonTotal };
+      }
       const updatedItems = activeOrder.items.map((item: OutboundItem) => ({
         ...item,
         status: 'Completed' as const,
         scanned: true,
-        ...(usesPackingBoxes ? { packingBoxes: packingBoxes.current[item.id] || [] } : {}),
+        ...(usesPackingBoxes ? { packingBoxes: packingBoxes.current[item.id] || [], ...labelFields } : {}),
       }));
       packingBusyRef.current = true;
       setPackingBusy(true);
@@ -1999,6 +2017,8 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {activeModeTab === 'validate' && currentUser?.role !== 'Picker' && (
         <BulkPackingView
           activeBox={activeBox}
+          packingLabel={packingLabel}
+          setPackingLabel={setPackingLabel}
           activePackingRef={activePackingRef}
           activeRouteConfig={activeRouteConfig}
           ageNowMs={ageNowMs}

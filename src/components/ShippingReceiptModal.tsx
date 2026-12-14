@@ -28,6 +28,9 @@ export interface ShippingOrderData {
   customerAddress?: string;
   batchNumber?: string;
   boxNumber?: string;
+  invoiceNumber?: string;
+  cartonNumber?: number;
+  cartonTotal?: number;
   isPackingInProgress?: boolean;
   courier?: string;
   trackingNumber?: string;
@@ -145,6 +148,8 @@ export default function ShippingReceiptModal({
       : `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`);
   
   const resolvedCustomer = order?.customerName?.trim() || '-';
+  const resolvedInvoice = order?.invoiceNumber?.trim() || '-';
+  const cartonLabel = order?.cartonNumber ? `CTN ${order.cartonNumber}${order.cartonTotal ? ` FROM ${order.cartonTotal}` : ''}` : '';
   const resolvedAddress = order?.customerAddress?.trim() || '-';
   const resolvedPhone = order?.customerPhone?.trim() || '-';
   const itemsList = order?.items || [];
@@ -253,7 +258,10 @@ export default function ShippingReceiptModal({
     text += `LEMBAR 1: RESI PENGIRIMAN OFFLINE DIVISION WMS\n`;
     text += `----------------------------------------\n`;
     text += `Dear      : ${resolvedCustomer}\n`;
-    text += `Order id  : ${resolvedOrderId}\n\n`;
+    text += `Order id  : ${resolvedOrderId}\n`;
+    text += `Invoice   : ${resolvedInvoice}\n`;
+    if (cartonLabel) text += `Carton    : ${cartonLabel} (${order.boxNumber})\n`;
+    text += `\n`;
     text += `Address   : ${resolvedAddress}\n\n`;
     text += `Phone     : ${resolvedPhone}\n`;
     text += `________________________________________\n\n`;
@@ -266,7 +274,8 @@ export default function ShippingReceiptModal({
       text += `LEMBAR 2: DESKRIPSI ISI PAKET (PACKING SLIP)\n`;
       text += `----------------------------------------\n`;
       text += `Order ID  : ${resolvedOrderId}\n`;
-      if (order.boxNumber) text += `No Box    : ${order.boxNumber}\n`;
+      if (order.boxNumber) text += `No Box    : ${order.boxNumber}${cartonLabel ? ` · ${cartonLabel}` : ''}\n`;
+      text += `Invoice   : ${resolvedInvoice}\n`;
       text += `Penerima  : ${resolvedCustomer} (${resolvedPhone})\n`;
       text += `Waktu     : ${formattedDate}\n`;
       text += `Petugas   : Input: ${order.inputByName || 'Admin'} | Picker: ${order.pickerName || '-'} | Packer: ${order.packerName || '-'}\n`;
@@ -672,8 +681,9 @@ export default function ShippingReceiptModal({
               </div>
 
               <div id="receipt-page-1" className="shipping-receipt-page print-page-wrapper bg-white text-black rounded-2xl p-3 sm:p-4 shadow-md font-sans text-xs flex flex-col justify-between max-w-[420px] mx-auto border-2 border-black">
-                {order.boxNumber && <div className="mb-2 border-2 border-black px-2 py-1 text-center text-sm font-bold">
-                  NO BOX {order.boxNumber}
+                {order.boxNumber && <div className="mb-2 flex items-center justify-between gap-2 border-2 border-black px-2 py-1 text-black">
+                  <span className="text-lg font-black tracking-wide">{cartonLabel || 'NO BOX'}</span>
+                  <span className="font-mono text-xs font-bold">{order.boxNumber}</span>
                 </div>}
                 {/* 1. TOP BARCODE OF ORDER ID */}
                 <div className="flex flex-col items-center justify-center pt-1 pb-2 border-b border-black">
@@ -683,7 +693,7 @@ export default function ShippingReceiptModal({
                 {/* 2. SIX ROWS WITH SOLID SEPARATOR LINES */}
                 <div className="flex-1 flex flex-col justify-start text-black pt-1">
                   {/* Row 1: Dear */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Dear</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black break-words">
@@ -692,7 +702,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 2: Order id */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Order id</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black font-mono break-all">
@@ -700,8 +710,17 @@ export default function ShippingReceiptModal({
                     </span>
                   </div>
 
+                  {/* Row 2b: Invoice (diisi packer saat packing) */}
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                    <span className="font-bold text-base text-black">Invoice</span>
+                    <span className="font-bold text-base text-center text-black">:</span>
+                    <span className="font-extrabold text-base text-black font-mono break-all">
+                      {resolvedInvoice}
+                    </span>
+                  </div>
+
                   {/* Row 3: Address */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Address</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-bold text-base text-black leading-snug break-words whitespace-pre-wrap">
@@ -710,7 +729,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 4: Phone */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Phone</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-bold text-base text-black font-mono break-words">
@@ -719,7 +738,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 5: From */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">From</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black break-words leading-tight">
@@ -728,7 +747,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 6: Phone */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2.5 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Phone</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black font-mono">
@@ -741,7 +760,7 @@ export default function ShippingReceiptModal({
                 <div className="mt-auto pt-4">
                   <div className="border-t-2 border-black pt-2 pb-1 px-1 flex items-center justify-between text-xs sm:text-sm font-bold text-black uppercase">
                     <span className="truncate max-w-[210px]">{senderReady ? sender.name : 'TEST ORDER'}</span>
-                    <span className="tracking-wide">HALAMAN 1 DARI {includePage2 ? '2' : '1'}</span>
+                    <span className="tracking-wide">{cartonLabel ? `${cartonLabel} CTN` : `HALAMAN 1 DARI ${includePage2 ? '2' : '1'}`}</span>
                   </div>
                 </div>
               </div>
@@ -801,7 +820,8 @@ export default function ShippingReceiptModal({
                       </div>
                     </div>
 
-                    {order.boxNumber && <div className="text-sm font-bold text-black">NO BOX {order.boxNumber}</div>}
+                    {order.boxNumber && <div className="text-sm font-bold text-black">NO BOX {order.boxNumber}{cartonLabel ? ` · ${cartonLabel}` : ''}</div>}
+                    <div className="text-[10px] text-black"><span className="text-neutral-500">No. Invoice: </span><span className="font-mono font-bold">{resolvedInvoice}</span></div>
                     {order.noPo && (
                       <div className="pt-0.5 border-t border-neutral-200 text-[9px]">
                         <span className="text-neutral-500">No. PO / Ref: </span>

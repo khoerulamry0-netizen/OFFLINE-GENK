@@ -38,6 +38,10 @@ export type StockItemInput = Omit<
 
 export interface OutboundItem {
   packingBoxes?: Array<{ boxNumber: string; qty: number }>;
+  /** No invoice diisi packer saat packing B2B; ikut tercetak di resi box. */
+  invoiceNumber?: string;
+  /** Total carton order ini (diisi packer), untuk label "CTN 1 FROM 5". */
+  cartonTotal?: number;
   createdBy?: string;
   createdById?: string;
   createdAt?: string;

@@ -20,6 +20,8 @@ const SESSION_AND_ISSUE_FIELDS = [
   'basketNumber',
   'masterBasketNumber',
   'packingBoxes',
+  'invoiceNumber',
+  'cartonTotal',
   'issueReportedAt',
   'issueReportedBy',
   'issueStage',

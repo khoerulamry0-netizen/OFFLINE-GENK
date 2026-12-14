@@ -7,7 +7,8 @@ export function buildOrderReceipt(history:OutboundItem[],reference:string,branch
  const value=(key:keyof OutboundItem)=>rows.map(o=>o[key]).find(v=>typeof v==='string'&&v.trim()) as string|undefined;
  const people=(key:keyof OutboundItem)=>Array.from(new Set(rows.map(o=>o[key]).filter(v=>typeof v==='string'&&v.trim()))).join(', ')||'-';
  const orderNumber=value('orderNumber');
- return {branchId,referenceNumber:reference,orderNumber,orderId:orderNumber||reference,noPo:value('noPo'),batchNumber:value('batchNumber'),customerName:value('customerName'),customerAddress:value('customerAddress'),customerPhone:value('customerPhone'),timestamp:value('completedAt')||value('timestamp'),inputByName:people('createdBy'),pickerName:people('pickedBy'),packerName:people('packedBy'),items:rows.map(o=>({id:o.id,skuId:o.skuId,skuName:o.skuName,location:o.location,expiredDate:o.expiredDate,qty:o.qty})),totalQty:rows.reduce((n,o)=>n+o.qty,0)};
+ const cartonTotal=Math.max(0,...rows.map(o=>Number(o.cartonTotal)).filter(n=>Number.isSafeInteger(n)&&n>0));
+ return {branchId,referenceNumber:reference,orderNumber,orderId:orderNumber||reference,invoiceNumber:value('invoiceNumber'),cartonTotal:cartonTotal||undefined,noPo:value('noPo'),batchNumber:value('batchNumber'),customerName:value('customerName'),customerAddress:value('customerAddress'),customerPhone:value('customerPhone'),timestamp:value('completedAt')||value('timestamp'),inputByName:people('createdBy'),pickerName:people('pickedBy'),packerName:people('packedBy'),items:rows.map(o=>({id:o.id,skuId:o.skuId,skuName:o.skuName,location:o.location,expiredDate:o.expiredDate,qty:o.qty})),totalQty:rows.reduce((n,o)=>n+o.qty,0)};
 }
 
 export function buildBoxReceipts(history: OutboundItem[], branchId: string, activeBox?: string): ShippingOrderData[] {
@@ -23,11 +24,39 @@ export function buildBoxReceipts(history: OutboundItem[], branchId: string, acti
    else groups.set(key, { boxNumber: box.boxNumber, rows: [packed] });
   }
  }
- return Array.from(groups.values(), ({ boxNumber, rows }) => ({
-  ...buildOrderReceipt(rows, rows[0].referenceNumber, branchId),
-  boxNumber,
-  isPackingInProgress: Boolean(activeBox),
- }));
+ // Every box name per order (all rows, not only this box), to number the cartons.
+ const boxesByRef = new Map<string, Set<string>>();
+ for (const row of history) {
+  if (row.status === 'Cancelled') continue;
+  for (const box of row.packingBoxes || []) {
+   if (!box.boxNumber?.trim() || !(box.qty > 0)) continue;
+   const set = boxesByRef.get(row.referenceNumber) || new Set<string>();
+   set.add(box.boxNumber);
+   boxesByRef.set(row.referenceNumber, set);
+  }
+ }
+ return Array.from(groups.values(), ({ boxNumber, rows }) => {
+  const receipt = buildOrderReceipt(rows, rows[0].referenceNumber, branchId);
+  const allBoxes = [...(boxesByRef.get(rows[0].referenceNumber) || [boxNumber])].sort();
+  const fromRows = Math.max(0, ...history.filter(o => o.referenceNumber === rows[0].referenceNumber).map(o => Number(o.cartonTotal)).filter(n => Number.isSafeInteger(n) && n > 0));
+  return {
+   ...receipt,
+   boxNumber,
+   cartonNumber: cartonNumberOf(boxNumber, allBoxes),
+   // While packing the total comes from the packer; afterwards fall back to the boxes actually used.
+   cartonTotal: fromRows || (activeBox ? undefined : allBoxes.length),
+   isPackingInProgress: Boolean(activeBox),
+  };
+ });
+}
+
+/** Carton number of a box: its trailing number (BOX-003 -> 3), else its position among the order's boxes. */
+export function cartonNumberOf(boxNumber: string, allBoxes: string[]): number {
+ const digits = boxNumber.match(/(\d+)$/)?.[1];
+ const n = digits ? Number(digits) : NaN;
+ if (Number.isSafeInteger(n) && n > 0) return n;
+ const index = allBoxes.indexOf(boxNumber);
+ return index >= 0 ? index + 1 : 1;
 }
 
 export function nextPackingBoxNumber(boxNumber: string, usedBoxes: ReadonlySet<string>): string {

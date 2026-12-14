@@ -38,6 +38,8 @@ export interface BulkPackingViewProps {
   outboundChannelFilter: "all" | "b2b" | "online";
   packerPendingOrders: BulkPendingOrder[];
   packingBoxes: React.RefObject<Record<string, { boxNumber: string; qty: number; }[]>>;
+  packingLabel: { invoiceNumber: string; cartonTotal: string };
+  setPackingLabel: React.Dispatch<React.SetStateAction<{ invoiceNumber: string; cartonTotal: string }>>;
   packingBusy: boolean;
   packingFilter: "all" | "pending" | "completed";
   packingFinished: boolean;
@@ -93,6 +95,8 @@ export default function BulkPackingView({
   outboundChannelFilter,
   packerPendingOrders,
   packingBoxes,
+  packingLabel,
+  setPackingLabel,
   packingBusy,
   packingFilter,
   packingFinished,
@@ -772,6 +776,22 @@ export default function BulkPackingView({
                           </div>
     
                           {usesPackingBoxes && <div className="space-y-2">
+                            <div className="grid grid-cols-[1fr_7rem] gap-2">
+                              <label className="block text-xs font-bold">
+                              No Invoice
+                              <input value={packingLabel.invoiceNumber} maxLength={60}
+                                onChange={event => setPackingLabel(label => ({ ...label, invoiceNumber: event.target.value }))}
+                                className="mt-1 w-full rounded-lg border border-slate-500 bg-transparent p-2 font-mono uppercase"
+                                placeholder="INV-0001" />
+                              </label>
+                              <label className="block text-xs font-bold">
+                              Total Carton
+                              <input value={packingLabel.cartonTotal} inputMode="numeric" maxLength={4}
+                                onChange={event => setPackingLabel(label => ({ ...label, cartonTotal: event.target.value.replace(/\D/g, '') }))}
+                                className="mt-1 w-full rounded-lg border border-slate-500 bg-transparent p-2 font-mono"
+                                placeholder="5" />
+                              </label>
+                            </div>
                             <label className="block text-xs font-bold">
                             No Box Aktif
                             <input value={activeBox} onChange={event => setActiveBox(event.target.value)} maxLength={40}
@@ -784,7 +804,10 @@ export default function BulkPackingView({
                                 const used = new Set(Object.values(packingBoxes.current).flat().map(box => box.boxNumber));
                                 setActiveBox(current => current.trim().toUpperCase() === printed ? nextPackingBoxNumber(printed, used) : current);
                               }}
-                              items={activeOrder.items.map(item => ({ ...item, packingBoxes: packingBoxes.current[item.id] }))}
+                              items={activeOrder.items.map(item => ({ ...item, packingBoxes: packingBoxes.current[item.id],
+                                invoiceNumber: packingLabel.invoiceNumber.trim() || undefined,
+                                cartonTotal: Number(packingLabel.cartonTotal) > 0 ? Number(packingLabel.cartonTotal) : undefined }))}
+                              blockedReason={!packingLabel.invoiceNumber.trim() ? 'Isi No Invoice dulu' : !(Number(packingLabel.cartonTotal) > 0) ? 'Isi Total Carton dulu' : undefined}
                               currentUser={currentUser} />}
                           </div>}
                           {/* Simulated laser scan box */}
