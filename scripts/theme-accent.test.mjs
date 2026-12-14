@@ -56,3 +56,11 @@ test('Picker and Packer may open Stok (view only) without being bounced back',()
  assert.match(app,/allowedPackerTabs = \[\.\.\.packerWorkTabs, 'inventory'\]/);
  assert.match(app,/fallbackPackerTab = packerWorkTabs\[0\]/);
 });
+
+test('DCC: in production Admin gets the full daily cycle count (schedule) with a switch to the operator workflow', () => {
+ const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+ assert.match(app,/const showFullDcc = !stockMonitoringOnly \|\| \(isDccAdmin && dccView === 'schedule'\);/);
+ assert.match(app,/\(!stockMonitoringOnly \|\| isDccAdmin\) && currentUser\?\.role !== 'Operator Opname'[^\n]*hasVisitedDcc/);
+ assert.match(app,/!\(isDccAdmin && showFullDcc\) && activeTab === 'daily-cycle-count' && \(\s*<StockCountWorkflow/);
+ assert.match(app,/'DCC Harian \(Jadwal\)'/);
+});

@@ -1576,6 +1576,10 @@ export default function App() {
 
   // Keep DCC alive across tab navigation once opened to prevent state loss
   const [hasVisitedDcc, setHasVisitedDcc] = useState(false);
+  // Admin di production: DCC Harian lengkap (jadwal, CTN/INNER/LOOSE, Set Match) atau alur hitung operator + rekonsiliasi.
+  const [dccView, setDccView] = useState<'schedule' | 'workflow'>('schedule');
+  const isDccAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Administrator';
+  const showFullDcc = !stockMonitoringOnly || (isDccAdmin && dccView === 'schedule');
   useEffect(() => {
     if (activeTab === 'daily-cycle-count') {
       setHasVisitedDcc(true);
@@ -3461,7 +3465,17 @@ export default function App() {
             <StockOpnameScan key={getActiveBranch()} currentUser={currentUser} stock={stock} catalog={catalog} warehouses={warehouses} />
           </React.Suspense>
         )}
-        {(stockMonitoringOnly || currentUser?.role === 'Operator Opname' || currentUser?.role === 'Viewer') && activeTab === 'daily-cycle-count' && (
+        {stockMonitoringOnly && isDccAdmin && activeTab === 'daily-cycle-count' && (
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Mode Stock Opname DCC">
+            {([['schedule', 'DCC Harian (Jadwal)'], ['workflow', 'Hitung Operator & Rekonsiliasi']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={dccView === id} onClick={() => setDccView(id)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${dccView === id ? 'border-transparent bg-emerald-600 text-white' : 'border-slate-600 text-slate-300'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {(stockMonitoringOnly || currentUser?.role === 'Operator Opname' || currentUser?.role === 'Viewer') && !(isDccAdmin && showFullDcc) && activeTab === 'daily-cycle-count' && (
           <StockCountWorkflow
             key={getActiveBranch()}
             stock={stock}
@@ -3483,8 +3497,8 @@ export default function App() {
             }
           />
         )}
-        {!stockMonitoringOnly && currentUser?.role !== 'Operator Opname' && currentUser?.role !== 'Viewer' && hasVisitedDcc && (
-          <div className={activeTab === 'daily-cycle-count' ? 'block' : 'hidden'}>
+        {(!stockMonitoringOnly || isDccAdmin) && currentUser?.role !== 'Operator Opname' && currentUser?.role !== 'Viewer' && hasVisitedDcc && (
+          <div className={activeTab === 'daily-cycle-count' && showFullDcc ? 'block' : 'hidden'}>
             <CekFisik 
               mode="daily-cycle-count"
               stock={stock} 
