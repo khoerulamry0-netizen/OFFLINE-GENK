@@ -1505,8 +1505,8 @@ export default function App() {
 
   // Enforce role-based and branch-operation-type tab containment:
   // - Shipping: hanya 'shipping-manifest'
-  // - Picker: 'picker-hub', 'b2b-picking' (B2B/HYBRID), 'online-picking' (ONLINE/HYBRID)
-  // - Packer: 'b2b-packing' (B2B/HYBRID), 'online-sorting' & 'online-packing' (ONLINE/HYBRID)
+  // - Picker: 'picker-hub', 'inventory' (lihat), 'b2b-picking' (B2B/HYBRID), 'online-picking' (ONLINE/HYBRID)
+  // - Packer: 'inventory' (lihat), 'b2b-packing' (B2B/HYBRID), 'online-sorting' & 'online-packing' (ONLINE/HYBRID)
   // - Viewer: hanya Dashboard, Stok, Riwayat Order, Katalog; hanya lihat + Export Excel
   // - Admin / Administrator: full menu sesuai jenis operasional cabang
   useEffect(() => {
@@ -1532,6 +1532,7 @@ export default function App() {
     if (role === 'Picker') {
       const allowedPickerTabs = [
         'picker-hub',
+        'inventory', // Stok: hanya lihat (tombol ubah stok khusus Admin)
         ...(showB2b ? ['b2b-picking'] : []),
         ...(showOnline ? ['online-picking'] : []),
       ];
@@ -1544,11 +1545,12 @@ export default function App() {
     }
 
     if (role === 'Packer') {
-      const allowedPackerTabs = [
+      const packerWorkTabs = [
         ...(showB2b ? ['b2b-packing'] : []),
         ...(showOnline ? ['online-sorting', 'online-packing'] : []),
       ];
-      const fallbackPackerTab = allowedPackerTabs[0] || 'b2b-packing';
+      const allowedPackerTabs = [...packerWorkTabs, 'inventory']; // Stok: hanya lihat
+      const fallbackPackerTab = packerWorkTabs[0] || 'b2b-packing';
       if (!allowedPackerTabs.includes(activeTab)) {
         if (fallbackPackerTab === 'online-sorting') setMabangScreen('sorting');
         else if (fallbackPackerTab === 'online-packing') setMabangScreen('delivery');

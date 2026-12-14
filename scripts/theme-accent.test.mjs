@@ -49,3 +49,10 @@ test('Viewer only sees Dashboard, Stok, Riwayat Order and Katalog, and may expor
  const catalog=readFileSync(new URL('../src/components/ProductCatalog.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(catalog,/!isViewer && \(\s*<button\s*onClick=\{handleExportCatalog\}/);
 });
+
+test('Picker and Packer may open Stok (view only) without being bounced back',()=>{
+ const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+ assert.match(app,/allowedPickerTabs = \[\s*'picker-hub',\s*'inventory'/);
+ assert.match(app,/allowedPackerTabs = \[\.\.\.packerWorkTabs, 'inventory'\]/);
+ assert.match(app,/fallbackPackerTab = packerWorkTabs\[0\]/);
+});
