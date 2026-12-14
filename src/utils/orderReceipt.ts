@@ -59,7 +59,7 @@ export function buildBoxReceipts(history: OutboundItem[], branchId: string, acti
  }
  return Array.from(groups.values(), ({ boxNumber, rows }) => {
   const receipt = buildOrderReceipt(rows, rows[0].referenceNumber, branchId);
-  const allBoxes = [...(boxesByRef.get(rows[0].referenceNumber) || [boxNumber])].sort();
+  const allBoxes = sortBoxNumbers([...(boxesByRef.get(rows[0].referenceNumber) || [boxNumber])]);
   const fromRows = Math.max(0, ...history.filter(o => o.referenceNumber === rows[0].referenceNumber).map(o => Number(o.cartonTotal)).filter(n => Number.isSafeInteger(n) && n > 0));
   return {
    ...receipt,
@@ -72,13 +72,18 @@ export function buildBoxReceipts(history: OutboundItem[], branchId: string, acti
  });
 }
 
-/** Carton number of a box: its trailing number (BOX-003 -> 3), else its position among the order's boxes. */
+/** Natural order of box names: BOX-9 before BOX-10. */
+export function sortBoxNumbers(boxes: string[]): string[] {
+ return [...boxes].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
+}
+
+/**
+ * Carton number = position of the box among the order's filled boxes (1..N), so the label never
+ * says "CTN 3 FROM 2" when a box number was skipped (BOX-001, BOX-003 -> CTN 1, CTN 2).
+ */
 export function cartonNumberOf(boxNumber: string, allBoxes: string[]): number {
- const digits = boxNumber.match(/(\d+)$/)?.[1];
- const n = digits ? Number(digits) : NaN;
- if (Number.isSafeInteger(n) && n > 0) return n;
- const index = allBoxes.indexOf(boxNumber);
- return index >= 0 ? index + 1 : 1;
+ const index = sortBoxNumbers(allBoxes).indexOf(boxNumber);
+ return index >= 0 ? index + 1 : allBoxes.length + 1;
 }
 
 export function nextPackingBoxNumber(boxNumber: string, usedBoxes: ReadonlySet<string>): string {

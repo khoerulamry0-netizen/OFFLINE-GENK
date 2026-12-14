@@ -7,8 +7,10 @@ const row = (id, sku, boxes, extra = {}) => ({
   status: 'Completed', location: 'A1', expiredDate: '01/01/2030', packingBoxes: boxes, timestamp: '2026-12-14T00:00:00Z', ...extra,
 });
 
-test('carton number comes from the box number suffix, else its position', () => {
-  assert.equal(cartonNumberOf('BOX-003', ['BOX-001', 'BOX-003']), 3);
+test('carton number is the position among the order boxes (skipped numbers close up, natural sort)', () => {
+  assert.equal(cartonNumberOf('BOX-003', ['BOX-001', 'BOX-003']), 2);
+  assert.equal(cartonNumberOf('BOX-10', ['BOX-10', 'BOX-9']), 2);
+  assert.equal(cartonNumberOf('BOX-9', ['BOX-10', 'BOX-9']), 1);
   assert.equal(cartonNumberOf('KARDUS-A', ['KARDUS-A', 'KARDUS-B']), 1);
   assert.equal(cartonNumberOf('KARDUS-B', ['KARDUS-A', 'KARDUS-B']), 2);
 });
@@ -53,4 +55,9 @@ test('every receipt path fills the invoice (Riwayat Order, online packing, modal
   assert.match(src('HistoryOrder.tsx'), /invoiceNumber: orderInvoiceNumber\(sourceItems\)/);
   assert.equal((src('MabangWmsOutbound.tsx').match(/invoiceNumber: orderInvoiceNumber\(/g) || []).length, 2);
   assert.match(src('ShippingReceiptModal.tsx'), /order\?\.invoiceNumber\?\.trim\(\) \|\| invoiceNumberFromPo\(order\?\.noPo, order\?\.timestamp\)/);
+});
+
+test('skipped box number still prints CTN 1 FROM 2, CTN 2 FROM 2', () => {
+  const rows = [row('a', 'S1', [{ boxNumber: 'BOX-001', qty: 3 }, { boxNumber: 'BOX-003', qty: 3 }], { cartonTotal: 2 })];
+  assert.deepEqual(buildBoxReceipts(rows, 'CENTER').map(r => [r.boxNumber, r.cartonNumber, r.cartonTotal]), [['BOX-001', 1, 2], ['BOX-003', 2, 2]]);
 });
