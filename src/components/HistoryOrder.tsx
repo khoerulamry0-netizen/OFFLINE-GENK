@@ -21,6 +21,7 @@ import {
 } from '../utils/historyOrderHelpers';
 import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
+import { isBranchTransferOrder } from '../utils/branchTransferOrders';
 import { CatalogItem, OutboundItem, StockItem } from '../types';
 import { formatNumber, formatToWibString, normalizeDateToDmy } from '../utils/calculations';
 import * as XLSX from 'xlsx';
@@ -66,7 +67,7 @@ interface HistoryOrderProps {
 }
 
 export default function HistoryOrder({ 
-  orderHistory, 
+  orderHistory: allOrderHistory, 
   catalog = [],
   stock = [],
   currentUser,
@@ -75,6 +76,8 @@ export default function HistoryOrder({
   onDeleteMultipleOrders,
   onClearAllOrderHistory
 }: HistoryOrderProps) {
+  // Transfer cabang punya riwayat sendiri di menu Transfer Cabang, bukan order penjualan.
+  const orderHistory = useMemo(() => allOrderHistory.filter(order => !isBranchTransferOrder(order)), [allOrderHistory]);
   const { t, language } = useLanguage();
   const [receiptOrder,setReceiptOrder]=useState<ShippingOrderData|null>(null);
   const getBatchKey = (item: OutboundItem) =>

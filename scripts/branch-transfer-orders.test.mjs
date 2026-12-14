@@ -56,3 +56,11 @@ test('branch transfer orders are not counted as turnover', () => {
   const rows = getMonthlyTurnover([base, { ...base, orderSource: 'BRANCH_TRANSFER', branchTransferId: transfer.id }], [{ skuId: 'SKU-1', sellingPrice: 1000 }], now);
   assert.equal(rows[0].amount, 10000);
 });
+
+test('Riwayat Order hides branch-transfer orders (they live in the Transfer Cabang menu)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const history = readFileSync(new URL('../src/components/HistoryOrder.tsx', import.meta.url), 'utf8');
+  const bulk = readFileSync(new URL('../src/components/BulkOutbound.tsx', import.meta.url), 'utf8');
+  assert.match(history, /const orderHistory = useMemo\(\(\) => allOrderHistory\.filter\(order => !isBranchTransferOrder\(order\)\)/);
+  assert.match(bulk, /const regularOrderHistory = useMemo[\s\S]{0,400}!isBranchTransferOrder\(item\)/);
+});

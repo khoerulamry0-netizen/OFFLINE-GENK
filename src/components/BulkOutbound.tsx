@@ -77,6 +77,7 @@ import { findSkuId, getBarcodeForSku, BARCODE_MAP } from '../data/barcodeMap';
 import HistoryOrder from './HistoryOrder';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import { nextPackingBoxNumber, orderInvoiceNumber } from '../utils/orderReceipt';
+import { isBranchTransferOrder } from '../utils/branchTransferOrders';
 import OrderFileImport from './OrderFileImport';
 import { buildBundleMap, expandBundleLine } from '../utils/bundles';
 import { OrderAgeBadge, OrderAgeSummary } from './OrderAgeBadge';
@@ -659,6 +660,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         !item.isQuickOutbound &&
         item.outboundType !== 'quick' &&
         !item.referenceNumber?.startsWith('OUT-QUICK-') &&
+        !isBranchTransferOrder(item) && // transfer cabang tidak masuk Riwayat Order
         (!channelMode || resolveOrderType(item) === channelMode)
     );
   }, [orderHistory, channelMode]);
