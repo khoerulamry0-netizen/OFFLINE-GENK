@@ -778,11 +778,10 @@ export default function BulkPackingView({
                           {usesPackingBoxes && <div className="space-y-2">
                             <div className="grid grid-cols-[1fr_7rem] gap-2">
                               <label className="block text-xs font-bold">
-                              No Invoice
-                              <input value={packingLabel.invoiceNumber} maxLength={60}
-                                onChange={event => setPackingLabel(label => ({ ...label, invoiceNumber: event.target.value }))}
-                                className="mt-1 w-full rounded-lg border border-slate-500 bg-transparent p-2 font-mono uppercase"
-                                placeholder="INV-0001" />
+                              No Invoice <span className="font-normal opacity-70">(otomatis dari No PO)</span>
+                              <input value={packingLabel.invoiceNumber} readOnly tabIndex={-1}
+                                className="mt-1 w-full cursor-default rounded-lg border border-slate-500 bg-transparent p-2 font-mono opacity-80"
+                                placeholder="Kosong (order tanpa No PO)" />
                               </label>
                               <label className="block text-xs font-bold">
                               Total Carton
@@ -807,7 +806,7 @@ export default function BulkPackingView({
                               items={activeOrder.items.map(item => ({ ...item, packingBoxes: packingBoxes.current[item.id],
                                 invoiceNumber: packingLabel.invoiceNumber.trim() || undefined,
                                 cartonTotal: Number(packingLabel.cartonTotal) > 0 ? Number(packingLabel.cartonTotal) : undefined }))}
-                              blockedReason={!packingLabel.invoiceNumber.trim() ? 'Isi No Invoice dulu' : !(Number(packingLabel.cartonTotal) > 0) ? 'Isi Total Carton dulu' : undefined}
+                              blockedReason={!(Number(packingLabel.cartonTotal) > 0) ? 'Isi Total Carton dulu' : undefined}
                               currentUser={currentUser} />}
                           </div>}
                           {/* Simulated laser scan box */}

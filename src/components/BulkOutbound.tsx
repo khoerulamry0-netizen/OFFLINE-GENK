@@ -76,7 +76,7 @@ import {
 import { findSkuId, getBarcodeForSku, BARCODE_MAP } from '../data/barcodeMap';
 import HistoryOrder from './HistoryOrder';
 import BoxReceiptButtons from './BoxReceiptButtons';
-import { nextPackingBoxNumber } from '../utils/orderReceipt';
+import { nextPackingBoxNumber, orderInvoiceNumber } from '../utils/orderReceipt';
 import OrderFileImport from './OrderFileImport';
 import { buildBundleMap, expandBundleLine } from '../utils/bundles';
 import { OrderAgeBadge, OrderAgeSummary } from './OrderAgeBadge';
@@ -851,7 +851,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       )) : {};
       setActiveBox(Object.values(savedBoxes).flat().at(-1)?.boxNumber || 'BOX-001');
       setPackingLabel({
-        invoiceNumber: ord.items.map(item => item.invoiceNumber?.trim()).find(Boolean) || '',
+        invoiceNumber: orderInvoiceNumber(ord.items),
         cartonTotal: String(ord.items.map(item => item.cartonTotal).find(n => Number.isSafeInteger(n) && (n as number) > 0) || ''),
       });
       setActivePackingRef(ref);
@@ -1139,12 +1139,11 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         const invoiceNumber = packingLabel.invoiceNumber.trim();
         const cartonTotal = Number(packingLabel.cartonTotal);
         const usedBoxes = new Set(activeOrder.items.flatMap((item: OutboundItem) => (packingBoxes.current[item.id] || []).filter(box => box.qty > 0).map(box => box.boxNumber))).size;
-        const problem = !invoiceNumber ? 'Isi No Invoice dulu sebelum menyelesaikan packing.'
-          : !Number.isSafeInteger(cartonTotal) || cartonTotal < 1 ? 'Isi Total Carton (angka) sebelum menyelesaikan packing.'
+        const problem = !Number.isSafeInteger(cartonTotal) || cartonTotal < 1 ? 'Isi Total Carton (angka) sebelum menyelesaikan packing.'
           : cartonTotal !== usedBoxes ? `Total Carton ${cartonTotal} tidak sama dengan jumlah box terisi (${usedBoxes}). Perbaiki dulu supaya label "CTN x FROM y" benar.`
           : '';
         if (problem) { setPackingScanSuccess(null); setPackingScanError(problem); triggerErrorSound(); return; }
-        labelFields = { invoiceNumber, cartonTotal };
+        labelFields = { invoiceNumber: invoiceNumber || undefined, cartonTotal };
       }
       const updatedItems = activeOrder.items.map((item: OutboundItem) => ({
         ...item,

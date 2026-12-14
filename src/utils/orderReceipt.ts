@@ -1,5 +1,27 @@
 import type {OutboundItem} from '../types';
 import type {ShippingOrderData} from '../components/ShippingReceiptModal';
+/**
+ * No Invoice otomatis dari No PO: "OCI SI{tahun}/{bulan}/{No PO}" memakai tanggal input order (WIB),
+ * contoh OCI SI2026/12/30. Order tanpa No PO -> kosong ('').
+ */
+export function invoiceNumberFromPo(noPo: string | undefined | null, orderDate?: string | null): string {
+ const po = String(noPo ?? '').trim();
+ if (!po || po === '-') return '';
+ const parsed = orderDate ? new Date(orderDate) : new Date();
+ const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+ const wib = new Date(date.getTime() + 7 * 3600_000);
+ return `OCI SI${wib.getUTCFullYear()}/${String(wib.getUTCMonth() + 1).padStart(2, '0')}/${po}`;
+}
+
+/** Invoice of an order: the one saved at packing, else derived from its No PO and input date. */
+export function orderInvoiceNumber(rows: OutboundItem[]): string {
+ const saved = rows.map(o => o.invoiceNumber?.trim()).find(Boolean);
+ if (saved) return saved;
+ const po = rows.map(o => o.noPo?.trim()).find(Boolean);
+ const date = rows.map(o => o.createdAt || o.timestamp).find(Boolean);
+ return invoiceNumberFromPo(po, date);
+}
+
 export function buildOrderReceipt(history:OutboundItem[],reference:string,branchId:string):ShippingOrderData {
  const rows=history.filter(o=>o.referenceNumber===reference&&o.status!=='Cancelled');
  if(!rows.length)throw Error('Order tidak tersedia atau sudah dibatalkan.');
@@ -8,7 +30,7 @@ export function buildOrderReceipt(history:OutboundItem[],reference:string,branch
  const people=(key:keyof OutboundItem)=>Array.from(new Set(rows.map(o=>o[key]).filter(v=>typeof v==='string'&&v.trim()))).join(', ')||'-';
  const orderNumber=value('orderNumber');
  const cartonTotal=Math.max(0,...rows.map(o=>Number(o.cartonTotal)).filter(n=>Number.isSafeInteger(n)&&n>0));
- return {branchId,referenceNumber:reference,orderNumber,orderId:orderNumber||reference,invoiceNumber:value('invoiceNumber'),cartonTotal:cartonTotal||undefined,noPo:value('noPo'),batchNumber:value('batchNumber'),customerName:value('customerName'),customerAddress:value('customerAddress'),customerPhone:value('customerPhone'),timestamp:value('completedAt')||value('timestamp'),inputByName:people('createdBy'),pickerName:people('pickedBy'),packerName:people('packedBy'),items:rows.map(o=>({id:o.id,skuId:o.skuId,skuName:o.skuName,location:o.location,expiredDate:o.expiredDate,qty:o.qty})),totalQty:rows.reduce((n,o)=>n+o.qty,0)};
+ return {branchId,referenceNumber:reference,orderNumber,orderId:orderNumber||reference,invoiceNumber:orderInvoiceNumber(rows)||undefined,cartonTotal:cartonTotal||undefined,noPo:value('noPo'),batchNumber:value('batchNumber'),customerName:value('customerName'),customerAddress:value('customerAddress'),customerPhone:value('customerPhone'),timestamp:value('completedAt')||value('timestamp'),inputByName:people('createdBy'),pickerName:people('pickedBy'),packerName:people('packedBy'),items:rows.map(o=>({id:o.id,skuId:o.skuId,skuName:o.skuName,location:o.location,expiredDate:o.expiredDate,qty:o.qty})),totalQty:rows.reduce((n,o)=>n+o.qty,0)};
 }
 
 export function buildBoxReceipts(history: OutboundItem[], branchId: string, activeBox?: string): ShippingOrderData[] {

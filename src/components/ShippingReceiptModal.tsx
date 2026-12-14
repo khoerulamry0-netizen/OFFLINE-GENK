@@ -148,7 +148,8 @@ export default function ShippingReceiptModal({
       : `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`);
   
   const resolvedCustomer = order?.customerName?.trim() || '-';
-  const resolvedInvoice = order?.invoiceNumber?.trim() || '-';
+  // Kosong bila order tanpa No PO (bukan '-').
+  const resolvedInvoice = order?.invoiceNumber?.trim() || '';
   const cartonLabel = order?.cartonNumber ? `CTN ${order.cartonNumber}${order.cartonTotal ? ` FROM ${order.cartonTotal}` : ''}` : '';
   const resolvedAddress = order?.customerAddress?.trim() || '-';
   const resolvedPhone = order?.customerPhone?.trim() || '-';
