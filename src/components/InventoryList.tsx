@@ -113,6 +113,8 @@ interface InventoryListProps {
   stock: StockItem[];
   catalog?: CatalogItem[];
   onSyncImportedNamesToCatalog?: (items: Array<{ skuId: string; skuName: string; qtyCtnSize: number; qtyInnerSize: number }>) => Promise<void>;
+  /** Brand is a SKU attribute: saving it updates the catalog (and every stock lot of that SKU). */
+  onUpdateCatalogBrand?: (skuId: string, brand: string) => Promise<boolean>;
   onUpdateStock: (updated: StockItem[]) => boolean | Promise<boolean>;
   onEditStockItem?: (newItem: StockItem, oldItem: StockItem) => Promise<boolean> | boolean;
   onAddStockItem: (newItem: Omit<StockItem, 'id' | 'totalQtySku'>) => Promise<boolean>;
@@ -131,6 +133,7 @@ export default function InventoryList({
   stock,
   catalog = [],
   onSyncImportedNamesToCatalog,
+  onUpdateCatalogBrand,
   onUpdateStock, 
   onEditStockItem,
   onAddStockItem, 
@@ -750,6 +753,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
   const [formSkuName, setFormSkuName] = useState('');
   const [formExpiredDate, setFormExpiredDate] = useState('');
   const [formProductionCode, setFormProductionCode] = useState('');
+  const [formBrand, setFormBrand] = useState('');
   const [formLocation, setFormLocation] = useState('');
   const [formWarehouseId, setFormWarehouseId] = useState<string>('WH-CENTRAL');
   const [formCtnSize, setFormCtnSize] = useState(720);
@@ -866,6 +870,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     const initialDate = item.expiredDate ? normalizeDateToDmy(item.expiredDate) : '';
     setFormExpiredDate(initialDate !== '-' && initialDate !== 'No Expired' ? initialDate : (item.expiredDate || ''));
     setFormProductionCode(item.productionCode || '');
+    setFormBrand((catalogMap.get(normalizeSkuKey(item.skuId))?.brand || '').trim() || (item.brand || '').trim());
     
     setFormLocation(item.location);
     setFormCtnSize(item.qtyCtnSize);
@@ -1019,6 +1024,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
       skuName: formSkuName.trim(),
       expiredDate: normalizedEd,
       productionCode: cleanPc || undefined,
+      brand: formBrand.trim() || undefined,
       location: cleanLoc,
       qty: calculatedQty,
       qtyCtnSize: formCtnSize,
@@ -1060,6 +1066,12 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
         updatedStock.unshift(updatedItem);
       }
       if (!await onUpdateStock(updatedStock)) { alert('Perubahan stok gagal disimpan. Form tetap terbuka.'); return; }
+    }
+
+    const newBrand = formBrand.trim();
+    const catalogBrand = (catalogMap.get(normalizeSkuKey(cleanSku))?.brand || '').trim();
+    if (onUpdateCatalogBrand && catalogMap.has(normalizeSkuKey(cleanSku)) && newBrand !== catalogBrand) {
+      if (!await onUpdateCatalogBrand(cleanSku, newBrand)) alert('Stok tersimpan, tetapi brand di Katalog gagal diperbarui. Ubah brand lewat menu Katalog Produk.');
     }
 
     setIsEditModalOpen(false);
@@ -2130,6 +2142,19 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                     disabled={editingItemActiveOrders.hasActiveOrders}
                     title={editingItemActiveOrders.hasActiveOrders ? 'Terkunci: stok terikat order berjalan' : undefined}
                     className="w-full px-3 py-2 text-sm bg-[#161B25] border border-slate-800 text-slate-100 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all font-mono uppercase"
+                  />
+                </div>
+
+                {/* Brand (atribut SKU: ikut memperbarui Katalog & semua lokasi SKU ini) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Brand <span className="normal-case font-medium text-slate-500">(berlaku untuk semua lokasi SKU ini)</span></label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    placeholder="Contoh: O.TWO.O"
+                    value={formBrand}
+                    onChange={(e) => setFormBrand(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#161B25] border border-slate-800 text-slate-100 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
                   />
                 </div>
 

@@ -3022,6 +3022,7 @@ export default function App() {
                 stock={stock}
                 catalog={catalog}
                 onSyncImportedNamesToCatalog={handleSyncImportedNamesToCatalog}
+                onUpdateCatalogBrand={(skuId, brand) => handleUpdateCatalogItem(skuId, { brand })}
                 onUpdateStock={handleUpdateStock}
                 onEditStockItem={handleEditStockItem}
                 onAddStockItem={handleAddStockItem}
