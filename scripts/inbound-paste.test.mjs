@@ -26,6 +26,14 @@ test('without a header: 6+ columns follow the template order', () => {
   assert.equal(row.Qty, '10');
 });
 
+test('production code header variants (Code Produksi, Batch Code, Lot) become Kode Produksi', () => {
+  const rows = parseInboundPaste('SKU ID\tQTY\tED\tCODE PRODUKSI\tLOKASI\nHC010\t120\t21/06/2029\tP2406A\tE4-01-01');
+  assert.deepEqual(rows, [{ 'SKU ID': 'HC010', QTY: '120', ED: '21/06/2029', 'Kode Produksi': 'P2406A', LOKASI: 'E4-01-01' }]);
+  for (const name of ['Batch Code', 'Kode Produksi', 'Production Code', 'Lot No', 'PC']) {
+    assert.equal(parseInboundPaste(`SKU\tQty\t${name}\nA1\t5\tX9`)[0]['Kode Produksi'], 'X9', name);
+  }
+});
+
 test('empty paste gives no rows; semicolon/comma separated text also works', () => {
   assert.deepEqual(parseInboundPaste('  \n '), []);
   assert.deepEqual(parseInboundPaste('SKU;Qty\nA1;5'), [{ SKU: 'A1', Qty: '5' }]);

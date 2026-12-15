@@ -52,7 +52,7 @@ import {
   planPartialInboundBackorder,
 } from '../utils/inboundGrn';
 import * as XLSX from 'xlsx';
-import { parseInboundPaste } from '../utils/inboundPaste';
+import { isProductionCodeHeader, parseInboundPaste } from '../utils/inboundPaste';
 import {
   Truck,
   PackageCheck,
@@ -612,7 +612,7 @@ export default function InboundManager({
 
         rows.forEach(row => {
           const keys = Object.keys(row);
-          const isProductionCodeKey = (k: string) => /produksi|production|^lot|nolot|lotno|lotnumber/.test(k.toLowerCase().replace(/[^a-z0-9]/g, ''));
+          const isProductionCodeKey = isProductionCodeHeader;
           const findKeyVal = (candidates: string[], allowProductionCode = false) => {
             const matchedKey = keys.find(k => {
               if (!allowProductionCode && isProductionCodeKey(k)) return false;
@@ -632,7 +632,8 @@ export default function InboundManager({
           const rawQty = findKeyVal(['qtyditerimapcs', 'qtyditerima', 'listquantity', 'qty', 'quantity', 'jumlah', 'pcs', 'kuantitas', 'totalqty', 'stokmasuk']);
           const rawCondition = findKeyVal(['kondisibarang', 'kondisi', 'condition', 'statusbarang']);
           const rawExpiredDate = findKeyVal(['edbarang', 'expireddate', 'expdate', 'ed', 'tanggalexp', 'tanggaled', 'expired', 'kadaluarsa']);
-          const rawProductionCode = normalizeProductionCode(findKeyVal(['kodeproduksi', 'productioncode', 'prodcode', 'lotnumber', 'lotno', 'nolot'], true));
+          const productionCodeKey = keys.find(isProductionCodeKey);
+          const rawProductionCode = normalizeProductionCode(productionCodeKey !== undefined && row[productionCodeKey] != null ? String(row[productionCodeKey]) : '');
           const rawBoxCount = findKeyVal(['jumlahbox', 'box', 'jmlbox', 'totalbox', 'karton', 'ctn']);
           const rawLocation = findKeyVal(['lokasitarget', 'targetlocation', 'lokasi', 'rak', 'bin', 'raktarget']);
           const po = findKeyVal(['noposuratjalan', 'dnnumber', 'purchaseid', 'nopo', 'ponumber', 'suratjalan', 'nosj', 'po']);
