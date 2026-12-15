@@ -1050,6 +1050,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         triggerErrorSound();
         return;
       }
+      addPacked(matchingItems, qtyToAdd, `SKU ${matchingItems[0].skuId}`);
       return;
     }
     if (!SERVER_SCAN_ENABLED || !packingTask || !packingReady || !barcode) {
