@@ -807,7 +807,7 @@ export default function BulkPackingView({
                               <input value={packingLabel.cartonTotal} inputMode="numeric" maxLength={4}
                                 onChange={event => setPackingLabel(label => ({ ...label, cartonTotal: event.target.value.replace(/\D/g, '') }))}
                                 className="mt-1 w-full rounded-lg border border-slate-500 bg-transparent p-2 font-mono"
-                                placeholder="5" />
+                                placeholder="auto" />
                               </label>
                             </div>
                             <label className="block text-xs font-bold">
@@ -825,7 +825,6 @@ export default function BulkPackingView({
                               items={activeOrder.items.map(item => ({ ...item, packingBoxes: packingBoxes.current[item.id],
                                 invoiceNumber: packingLabel.invoiceNumber.trim() || undefined,
                                 cartonTotal: Number(packingLabel.cartonTotal) > 0 ? Number(packingLabel.cartonTotal) : undefined }))}
-                              blockedReason={!(Number(packingLabel.cartonTotal) > 0) ? 'Isi Total Carton dulu' : undefined}
                               currentUser={currentUser} />}
                           </div>}
                           {/* Simulated laser scan box */}

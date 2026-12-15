@@ -1141,9 +1141,10 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       let labelFields: Pick<OutboundItem, 'invoiceNumber' | 'cartonTotal'> = {};
       if (usesPackingBoxes) {
         const invoiceNumber = packingLabel.invoiceNumber.trim();
-        const cartonTotal = Number(packingLabel.cartonTotal);
         const usedBoxes = new Set(activeOrder.items.flatMap((item: OutboundItem) => (packingBoxes.current[item.id] || []).filter(box => box.qty > 0).map(box => box.boxNumber))).size;
-        const problem = !Number.isSafeInteger(cartonTotal) || cartonTotal < 1 ? 'Isi Total Carton (angka) sebelum menyelesaikan packing.'
+        // Total Carton kosong = dihitung otomatis dari box yang terisi (order besar: total baru diketahui di akhir).
+        const cartonTotal = packingLabel.cartonTotal.trim() ? Number(packingLabel.cartonTotal) : usedBoxes;
+        const problem = !Number.isSafeInteger(cartonTotal) || cartonTotal < 1 ? 'Total Carton harus angka minimal 1.'
           : cartonTotal !== usedBoxes ? `Total Carton ${cartonTotal} tidak sama dengan jumlah box terisi (${usedBoxes}). Perbaiki dulu supaya label "CTN x FROM y" benar.`
           : '';
         if (problem) { setPackingScanSuccess(null); setPackingScanError(problem); triggerErrorSound(); return; }

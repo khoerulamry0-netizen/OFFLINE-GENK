@@ -762,7 +762,7 @@ export default function ShippingReceiptModal({
                 <div className="mt-auto pt-4">
                   <div className="border-t-2 border-black pt-2 pb-1 px-1 flex items-center justify-between text-xs sm:text-sm font-bold text-black uppercase">
                     <span className="truncate max-w-[210px]">{senderReady ? sender.name : 'TEST ORDER'}</span>
-                    <span className="tracking-wide">{cartonLabel ? `${cartonLabel} CTN` : `HALAMAN 1 DARI ${includePage2 ? '2' : '1'}`}</span>
+                    <span className="tracking-wide">{cartonLabel ? (order.cartonTotal ? `${cartonLabel} CTN` : cartonLabel) : `HALAMAN 1 DARI ${includePage2 ? '2' : '1'}`}</span>
                   </div>
                 </div>
               </div>
