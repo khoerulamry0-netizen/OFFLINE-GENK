@@ -3669,9 +3669,9 @@ export default function InboundManager({
                     </div>
                     <div className="mt-3 rounded-2xl border border-slate-700 bg-slate-950/50 p-4 space-y-2">
                       <label htmlFor="inbound-bulk-paste" className="block text-sm font-bold text-slate-200">Bulk Copy dari Excel / Google Sheets</label>
-                      <p className="text-[11px] text-slate-500">Blok baris di Excel (sertakan baris judul kolom), Ctrl+C, lalu Ctrl+V di sini. Tanpa judul kolom: SKU ID, Qty, ED, Lokasi Rak, Kode Produksi.</p>
+                      <p className="text-[11px] text-slate-500">Blok baris di Excel (sertakan baris judul kolom), Ctrl+C, lalu Ctrl+V di sini. Tanpa judul kolom: SKU ID, Qty, ED, Kode Produksi, Lokasi Rak.</p>
                       <textarea id="inbound-bulk-paste" value={bulkPasteText} onChange={e => setBulkPasteText(e.target.value)} rows={5} spellCheck={false}
-                        placeholder={'SKU ID\tQty\tED Barang\tLokasi Rak\nHC010\t120\t21/06/2029\tE4-01-01'}
+                        placeholder={'SKU ID\tQty\tED Barang\tKode Produksi\tLokasi Rak\nHC010\t120\t21/06/2029\tP2406A\tE4-01-01'}
                         className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2 font-mono text-xs text-slate-200" />
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-500">{bulkPasteText.trim() ? `${parseInboundPaste(bulkPasteText).length} baris terbaca` : ''}</span>

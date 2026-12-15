@@ -10,9 +10,12 @@ test('pasted rows with a header are keyed by column name (any order, Windows lin
   ]);
 });
 
-test('without a header: short form is SKU, Qty, ED, Lokasi, Kode Produksi', () => {
-  assert.deepEqual(parseInboundPaste('HC010\t120\t21/06/2029\tE4-01-01'), [
-    { 'SKU ID': 'HC010', Qty: '120', 'ED Barang': '21/06/2029', 'Lokasi Rak': 'E4-01-01', 'Kode Produksi': '' },
+test('without a header: short form is SKU, Qty, ED, Kode Produksi, Lokasi', () => {
+  assert.deepEqual(parseInboundPaste('HC010\t120\t21/06/2029\tP2406A\tE4-01-01'), [
+    { 'SKU ID': 'HC010', Qty: '120', 'ED Barang': '21/06/2029', 'Kode Produksi': 'P2406A', 'Lokasi Rak': 'E4-01-01' },
+  ]);
+  assert.deepEqual(parseInboundPaste('HC010\t120\t21/06/2029\t\tE4-01-01'), [
+    { 'SKU ID': 'HC010', Qty: '120', 'ED Barang': '21/06/2029', 'Kode Produksi': '', 'Lokasi Rak': 'E4-01-01' },
   ]);
 });
 
