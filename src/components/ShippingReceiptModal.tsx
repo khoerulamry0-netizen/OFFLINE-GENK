@@ -683,14 +683,14 @@ export default function ShippingReceiptModal({
               </div>
 
               <div id="receipt-page-1" className="shipping-receipt-page print-page-wrapper bg-white text-black rounded-2xl p-3 sm:p-4 shadow-md font-sans text-xs flex flex-col justify-between max-w-[420px] mx-auto border-2 border-black">
-                {order.boxNumber && <div className="text-black text-center" style={{ border: '3px solid #000', marginBottom: 8, padding: '4px 8px' }}>
-                  <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.05, letterSpacing: '0.03em' }}>{cartonLabel || 'NO BOX'}</div>
-                  <div style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.2, fontFamily: 'monospace, Courier, sans-serif' }}>BOX {order.boxNumber}</div>
-                </div>}
-                {/* 1. TOP BARCODE OF ORDER ID */}
-                <div className="flex flex-col items-center justify-center pt-1 pb-2 border-b border-black">
+                {/* 1. TOP: label box besar (resi box) atau barcode Order ID (resi biasa) */}
+                {order.boxNumber ? <div className="text-black text-center" style={{ border: '3px solid #000', marginBottom: 4, padding: '6px 8px' }}>
+                  <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: '0.2em' }}>NO BOX</div>
+                  <div style={{ fontSize: 46, fontWeight: 900, lineHeight: 1.05, fontFamily: 'monospace, Courier, sans-serif', wordBreak: 'break-all' }}>{order.boxNumber}</div>
+                  {cartonLabel && <div style={{ fontSize: 30, fontWeight: 900, lineHeight: 1.1, letterSpacing: '0.03em', borderTop: '2px solid #000', marginTop: 4, paddingTop: 4 }}>{cartonLabel}</div>}
+                </div> : <div className="flex flex-col items-center justify-center pt-1 pb-2 border-b border-black">
                   <svg ref={barcodeSvgRef} className="max-w-full h-auto"></svg>
-                </div>
+                </div>}
 
                 {/* 2. SIX ROWS WITH SOLID SEPARATOR LINES */}
                 <div className="flex-1 flex flex-col justify-start text-black pt-1">
