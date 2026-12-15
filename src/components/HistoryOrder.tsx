@@ -99,6 +99,7 @@ export default function HistoryOrder({
       sourceItems.find(i => getter(i)?.trim()) ? getter(sourceItems.find(i => getter(i)?.trim())!)?.trim() : undefined;
 
     setReceiptOrder({
+      branchId: getActiveBranch(),
       referenceNumber: first.referenceNumber || batchLabel || '-',
       orderNumber: pickField(i => i.orderNumber) || first.orderNumber,
       orderId: pickField(i => i.orderNumber) || first.referenceNumber || batchLabel,

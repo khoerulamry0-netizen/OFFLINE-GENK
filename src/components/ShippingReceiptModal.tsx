@@ -1,4 +1,4 @@
-import {supabase,getActiveBranch} from '../supabase';
+import { supabase, getActiveBranch } from '../supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
@@ -9,14 +9,18 @@ import {
   FileText, 
   AlertTriangle,
   Package,
-  Layers,
-  CheckCircle2,
-  Eye,
   Boxes,
-  UserCheck
+  RefreshCw
 } from 'lucide-react';
 import { formatNumber } from '../utils/calculations';
 import { invoiceNumberFromPo } from '../utils/orderReceipt';
+import {
+  DEFAULT_SENDER_NAME,
+  DEFAULT_SENDER_PHONE,
+  fetchBranchSender,
+  getCachedBranchSender,
+  type BranchSender,
+} from '../utils/branchSender';
 
 export interface ShippingOrderData {
   branchId?: string;
@@ -68,49 +72,66 @@ export default function ShippingReceiptModal({
   autoPrint = false,
   onPrintDispatched,
 }: ShippingReceiptModalProps) {
-  const { t, language } = useLanguage();
-  const senderBranch = order?.branchId || getActiveBranch();
-  const [sender, setSender] = useState<{ branch: string; name: string; phone: string }>({
-    branch: senderBranch,
-    name: 'OFFLINE DIVISION WMS',
-    phone: '-'
-  });
+  const { t } = useLanguage();
+  const senderBranch = (order?.branchId || getActiveBranch()).trim();
+  const [sender, setSender] = useState<BranchSender | null>(null);
+  const [senderLoading, setSenderLoading] = useState(false);
   const [senderError, setSenderError] = useState('');
-  const senderReady = !!sender && sender.branch === senderBranch;
+  const [senderFallbackUsed, setSenderFallbackUsed] = useState(false);
+  const [senderReloadKey, setSenderReloadKey] = useState(0);
+  const senderReady = Boolean(sender && sender.branch === senderBranch && !senderLoading);
 
   useEffect(() => {
     let live = true;
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSender(null);
+      setSenderLoading(false);
+      setSenderError('');
+      setSenderFallbackUsed(false);
+      return;
+    }
+
     const controller = new AbortController();
-    const abortTimer = setTimeout(() => controller.abort(), 4000);
+    const abortTimer = setTimeout(() => controller.abort(), 10000);
+    setSenderLoading(true);
+    setSenderError('');
+    setSenderFallbackUsed(false);
+    setSender(null);
 
     (async () => {
       try {
-        if (!supabase) return;
-        const { data, error } = await supabase
-          .from('branches')
-          .select('sender_name, sender_phone')
-          .eq('id', senderBranch)
-          .abortSignal(controller.signal)
-          .single();
-        if (error) throw error;
-        if (live && data) {
-          setSender({
-            branch: senderBranch,
-            name: data.sender_name?.trim() || 'OFFLINE DIVISION WMS',
-            phone: data.sender_phone?.trim() || '-'
-          });
+        const resolved = await fetchBranchSender(supabase, senderBranch, controller.signal);
+        if (live) {
+          setSender(resolved);
+          setSenderError('');
+          setSenderFallbackUsed(false);
         }
       } catch (e: any) {
-        if (live) {
+        if (!live) return;
+        console.warn('Gagal memuat pengaturan pengirim cabang:', senderBranch, e);
+        const cached = getCachedBranchSender(senderBranch);
+        if (cached) {
+          setSender(cached);
+          setSenderError('Gagal menyegarkan pengaturan pengirim dari server; memakai data pengirim terakhir cabang ini.');
+          setSenderFallbackUsed(false);
+        } else {
           setSender({
             branch: senderBranch,
-            name: 'OFFLINE DIVISION WMS',
-            phone: '-'
+            name: DEFAULT_SENDER_NAME,
+            phone: DEFAULT_SENDER_PHONE,
           });
+          setSenderError(
+            e?.message
+              ? `Gagal memuat Pengaturan Pengirim cabang ${senderBranch} (${e.message}).`
+              : `Gagal memuat Pengaturan Pengirim cabang ${senderBranch}.`
+          );
+          setSenderFallbackUsed(true);
         }
       } finally {
         clearTimeout(abortTimer);
+        if (live) {
+          setSenderLoading(false);
+        }
       }
     })();
 
@@ -119,7 +140,7 @@ export default function ShippingReceiptModal({
       clearTimeout(abortTimer);
       controller.abort();
     };
-  }, [isOpen, senderBranch]);
+  }, [isOpen, senderBranch, senderReloadKey]);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
   const [activePreviewTab, setActivePreviewTab] = useState<'both' | 'page1' | 'page2'>('both');
@@ -149,6 +170,7 @@ export default function ShippingReceiptModal({
       : `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`);
   
   const resolvedCustomer = order?.customerName?.trim() || '-';
+  const resolvedNoPo = order?.noPo?.trim() || '';
   // Kosong bila order tanpa No PO (bukan '-').
   const resolvedInvoice = order?.invoiceNumber?.trim() || invoiceNumberFromPo(order?.noPo, order?.timestamp);
   const cartonLabel = order?.cartonNumber ? `CTN ${order.cartonNumber}${order.cartonTotal ? ` FROM ${order.cartonTotal}` : ''}` : '';
@@ -197,13 +219,13 @@ export default function ShippingReceiptModal({
               format: 'CODE128',
               lineColor: '#000000',
               width: 1.8,
-              height: 38,
+              height: 32,
               displayValue: true,
               text: resolvedOrderId,
-              fontSize: 11,
+              fontSize: 10,
               font: 'monospace',
-              textMargin: 3,
-              margin: 2,
+              textMargin: 2,
+              margin: 1,
               background: '#ffffff'
             });
           } catch (err) {
@@ -218,18 +240,22 @@ export default function ShippingReceiptModal({
     }
   }, [resolvedOrderId, isOpen, order, activePreviewTab, includePage2]);
 
-  // Efek Otomatis Cetak (Auto-Print) saat resi terbuka
+  // Efek Otomatis Cetak (Auto-Print) setelah data Pengaturan Pengirim selesai dimuat
   useEffect(() => {
-    if (isOpen && order && (senderReady || senderError) && autoPrint && !hasAutoPrintedRef.current) {
-      hasAutoPrintedRef.current = true;
+    if (!isOpen || !order) {
+      hasAutoPrintedRef.current = false;
+      return;
+    }
+    if (senderReady && !senderFallbackUsed && autoPrint && !hasAutoPrintedRef.current) {
       const printTimer = setTimeout(() => {
+        hasAutoPrintedRef.current = true;
         handlePrint();
         // Start auto-close countdown after print
         setAutoCloseSeconds(3);
-      }, 500); 
+      }, 300);
       return () => clearTimeout(printTimer);
     }
-  }, [isOpen, order, autoPrint, senderReady, senderError]);
+  }, [isOpen, order, autoPrint, senderReady, senderFallbackUsed]);
 
   // Efek Countdown Auto-Close
   useEffect(() => {
@@ -276,6 +302,7 @@ export default function ShippingReceiptModal({
       text += `LEMBAR 2: DESKRIPSI ISI PAKET (PACKING SLIP)\n`;
       text += `----------------------------------------\n`;
       text += `Order ID  : ${resolvedOrderId}\n`;
+      if (resolvedNoPo) text += `No. PO    : ${resolvedNoPo}\n`;
       if (order.boxNumber) text += `No Box    : ${order.boxNumber}${cartonLabel ? ` · ${cartonLabel}` : ''}\n`;
       text += `Invoice   : ${resolvedInvoice}\n`;
       text += `Penerima  : ${resolvedCustomer} (${resolvedPhone})\n`;
@@ -402,9 +429,17 @@ export default function ShippingReceiptModal({
               page-break-after: auto !important;
               break-after: auto !important;
             }
-            #receipt-page-1 {
+            #receipt-page-1.print-page-wrapper {
               border: 2px solid #000 !important;
               border-radius: 16px !important;
+              padding: 0.12in 0.14in !important;
+            }
+            #receipt-page-2.print-page-wrapper {
+              border: 1px solid #cbd5e1 !important;
+              border-radius: 12px !important;
+              padding: 0.10in 0.12in !important;
+              justify-content: flex-start !important;
+              gap: 6px !important;
             }
             .no-print {
               display: none !important;
@@ -414,28 +449,62 @@ export default function ShippingReceiptModal({
               height: auto !important;
             }
             /* Native layout fallbacks for printable element inside iframe */
+            .block { display: block !important; }
+            .inline-block { display: inline-block !important; }
             .border-dashed { border-style: dashed !important; }
             .border-black { border-color: #000 !important; }
+            .border-neutral-300 { border-color: #d4d4d4 !important; }
+            .border-neutral-200 { border-color: #e5e5e5 !important; }
             .border-2 { border-width: 2px !important; border-style: solid !important; }
             .border-b-2 { border-bottom-width: 2px !important; border-bottom-style: solid !important; border-color: #000 !important; }
             .border-b { border-bottom-width: 1px !important; border-bottom-style: solid !important; border-color: #000 !important; }
             .border { border-width: 1px !important; border-style: solid !important; }
             .border-t { border-top-width: 1px !important; border-top-style: solid !important; border-color: #000 !important; }
             .border-t-2 { border-top-width: 2px !important; border-top-style: solid !important; border-color: #000 !important; }
+            .divide-y > * + * { border-top: 1px solid #e5e5e5 !important; }
+            .rounded { border-radius: 4px !important; }
             .rounded-lg { border-radius: 8px !important; }
             .rounded-xl { border-radius: 12px !important; }
             .rounded-2xl { border-radius: 16px !important; }
+            .overflow-hidden { overflow: hidden !important; }
             .p-5 { padding: 1.25rem !important; }
             .p-4 { padding: 1rem !important; }
             .p-3 { padding: 0.75rem !important; }
+            .p-2\\.5 { padding: 0.625rem !important; }
             .p-2 { padding: 0.5rem !important; }
+            .px-1 { padding-left: 0.25rem !important; padding-right: 0.25rem !important; }
+            .px-1\\.5 { padding-left: 0.375rem !important; padding-right: 0.375rem !important; }
             .px-2 { padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
+            .px-2\\.5 { padding-left: 0.625rem !important; padding-right: 0.625rem !important; }
+            .px-3 { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
+            .py-0\\.5 { padding-top: 0.125rem !important; padding-bottom: 0.125rem !important; }
             .py-1 { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; }
+            .py-1\\.5 { padding-top: 0.375rem !important; padding-bottom: 0.375rem !important; }
             .py-2 { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
             .py-2\\.5 { padding-top: 0.625rem !important; padding-bottom: 0.625rem !important; }
-            .py-1\\.5 { padding-top: 0.375rem !important; padding-bottom: 0.375rem !important; }
+            .pt-1 { padding-top: 0.25rem !important; }
+            .pt-1\\.5 { padding-top: 0.375rem !important; }
+            .pt-2 { padding-top: 0.5rem !important; }
+            .pt-3 { padding-top: 0.75rem !important; }
+            .pt-4 { padding-top: 1rem !important; }
+            .pb-1 { padding-bottom: 0.25rem !important; }
+            .pb-2 { padding-bottom: 0.5rem !important; }
+            .mt-auto { margin-top: auto !important; }
+            .mt-1 { margin-top: 0.25rem !important; }
+            .mt-2 { margin-top: 0.5rem !important; }
+            .gap-1 { gap: 0.25rem !important; }
+            .gap-1\\.5 { gap: 0.375rem !important; }
+            .gap-2 { gap: 0.5rem !important; }
             .text-black { color: #000 !important; }
+            .text-white { color: #fff !important; }
+            .text-neutral-500 { color: #737373 !important; }
+            .text-neutral-600 { color: #525252 !important; }
+            .text-neutral-700 { color: #404040 !important; }
             .bg-white { background-color: #fff !important; }
+            .bg-black { background-color: #000 !important; }
+            .bg-neutral-50 { background-color: #fafafa !important; }
+            .bg-neutral-100 { background-color: #f5f5f5 !important; }
+            .bg-neutral-900 { background-color: #171717 !important; }
             .font-bold { font-weight: 700 !important; }
             .font-extrabold { font-weight: 800 !important; }
             .font-black { font-weight: 900 !important; }
@@ -444,9 +513,11 @@ export default function ShippingReceiptModal({
             .flex-col { flex-direction: column !important; }
             .flex-1 { flex: 1 1 0% !important; }
             .justify-between { justify-content: space-between !important; }
+            .justify-center { justify-content: center !important; }
             .justify-start { justify-content: flex-start !important; }
             .items-center { align-items: center !important; }
             .grid { display: grid !important; }
+            .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
             .grid-cols-\\[85px_22px_1fr\\] { grid-template-columns: 85px 22px 1fr !important; }
             .grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; }
             .col-span-1 { grid-column: span 1 / span 1 !important; }
@@ -460,6 +531,11 @@ export default function ShippingReceiptModal({
             .text-sm { font-size: 13px !important; }
             .text-xs { font-size: 11px !important; }
             .uppercase { text-transform: uppercase !important; }
+            .leading-tight { line-height: 1.25 !important; }
+            .leading-snug { line-height: 1.35 !important; }
+            .whitespace-nowrap { white-space: nowrap !important; }
+            .whitespace-pre-wrap { white-space: pre-wrap !important; }
+            .truncate { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
             .break-words { word-break: break-word !important; overflow-wrap: break-word !important; }
             .break-all { word-break: break-all !important; }
           </style>
@@ -542,7 +618,6 @@ export default function ShippingReceiptModal({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
               <span>Semua (Lembar 1 & 2)</span>
             </button>
             <button
@@ -596,6 +671,30 @@ export default function ShippingReceiptModal({
                   Jika dialog cetak terhalang frame editor, silakan klik tombol <strong>"Buka di Tab Baru"</strong> di pojok kanan atas preview.
                 </p>
               </div>
+            </div>
+          )}
+
+          {senderLoading && (
+            <div className="bg-slate-900/90 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-300 flex items-center gap-2 no-print">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+              <span>Memuat data Pengaturan Pengirim cabang <strong>{senderBranch}</strong>…</span>
+            </div>
+          )}
+
+          {senderError && (
+            <div role="alert" className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-300 flex items-center justify-between gap-3 no-print">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+                <span>{senderError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSenderReloadKey(k => k + 1)}
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-200 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Muat Ulang
+              </button>
             </div>
           )}
 
@@ -692,19 +791,19 @@ export default function ShippingReceiptModal({
                   <svg ref={barcodeSvgRef} className="max-w-full h-auto"></svg>
                 </div>}
 
-                {/* 2. SIX ROWS WITH SOLID SEPARATOR LINES */}
+                {/* 2. SEVEN ROWS WITH SOLID SEPARATOR LINES */}
                 <div className="flex-1 flex flex-col justify-start text-black pt-1">
                   {/* Row 1: Dear */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Dear</span>
                     <span className="font-bold text-base text-center text-black">:</span>
-                    <span className="font-extrabold text-base text-black break-words">
+                    <span className="font-black text-black break-words" style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.15 }}>
                       {resolvedCustomer || '-'}
                     </span>
                   </div>
 
                   {/* Row 2: Order id */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Order id</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black font-mono break-all">
@@ -713,7 +812,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 2b: Invoice (diisi packer saat packing) */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Invoice</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black font-mono break-all">
@@ -722,7 +821,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 3: Address */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Address</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-bold text-base text-black leading-snug break-words whitespace-pre-wrap">
@@ -731,7 +830,7 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 4: Phone */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Phone</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-bold text-base text-black font-mono break-words">
@@ -740,28 +839,28 @@ export default function ShippingReceiptModal({
                   </div>
 
                   {/* Row 5: From */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">From</span>
                     <span className="font-bold text-base text-center text-black">:</span>
                     <span className="font-extrabold text-base text-black break-words leading-tight">
-                      {senderReady ? sender.name : 'TEST ORDER'}
+                      {senderReady && sender ? sender.name : 'Memuat pengirim…'}
                     </span>
                   </div>
 
                   {/* Row 6: Phone */}
-                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-2 px-2 border-b border-black">
+                  <div className="grid grid-cols-[85px_22px_1fr] items-center py-1.5 px-2 border-b border-black">
                     <span className="font-bold text-base text-black">Phone</span>
                     <span className="font-bold text-base text-center text-black">:</span>
-                    <span className="font-extrabold text-base text-black font-mono">
-                      {senderReady ? (sender.phone || '-') : '085649452864'}
+                    <span className="font-extrabold text-base text-black font-mono break-words">
+                      {senderReady && sender ? (sender.phone || '-') : '—'}
                     </span>
                   </div>
                 </div>
 
                 {/* 3. FOOTER SECTION: SOLID DIVIDER LINE & TEXT */}
-                <div className="mt-auto pt-4">
+                <div className="mt-auto pt-3">
                   <div className="border-t-2 border-black pt-2 pb-1 px-1 flex items-center justify-between text-xs sm:text-sm font-bold text-black uppercase">
-                    <span className="truncate max-w-[210px]">{senderReady ? sender.name : 'TEST ORDER'}</span>
+                    <span className="truncate max-w-[210px]">{senderReady && sender ? sender.name : 'Memuat pengirim…'}</span>
                     <span className="tracking-wide">{cartonLabel ? (order.cartonTotal ? `${cartonLabel} CTN` : cartonLabel) : `HALAMAN 1 DARI ${includePage2 ? '2' : '1'}`}</span>
                   </div>
                 </div>
@@ -783,64 +882,85 @@ export default function ShippingReceiptModal({
                   </span>
                 </div>
 
-                <div id="receipt-page-2" className="shipping-receipt-page print-page-wrapper bg-white text-slate-900 rounded-xl p-5 sm:p-6 shadow-md font-sans text-xs space-y-3 max-w-[420px] mx-auto border border-slate-200">
+                <div id="receipt-page-2" className="shipping-receipt-page print-page-wrapper bg-white text-slate-900 rounded-xl p-4 sm:p-5 shadow-md font-sans text-xs space-y-2 max-w-[420px] mx-auto border border-slate-200">
                   
                   {/* Page 2 Header */}
-                  <div className="border-b-2 border-black pb-2 flex items-center justify-between">
-                    <div>
-                      <h4 className="font-black text-sm uppercase tracking-wide text-black">
-                        {senderReady ? sender.name : 'Memuat pengirim…'}
+                  <div className="border-b-2 border-black pb-1.5 flex items-center justify-between gap-2">
+                    <div style={{ minWidth: 0 }}>
+                      <h4 className="font-black text-sm uppercase tracking-wide text-black" style={{ margin: 0, fontSize: 13, fontWeight: 900, lineHeight: 1.15 }}>
+                        {senderReady && sender ? sender.name : 'Memuat pengirim…'}
                       </h4>
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-black flex items-center gap-1.5 mt-0.5">
-                        <span className="bg-black text-white px-1.5 py-0.2 rounded font-mono text-[9px]">
+                      <div className="uppercase text-black flex items-center" style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                        <span style={{ background: '#000', color: '#fff', padding: '1px 5px', borderRadius: 3, fontFamily: 'monospace, Courier, sans-serif', fontSize: 9, fontWeight: 800, whiteSpace: 'nowrap' }}>
                           LEMBAR 2
                         </span>
-                        <span>DESKRIPSI ISI PAKET (PACKING SLIP)</span>
+                        <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.02em' }}>DESKRIPSI ISI PAKET (PACKING SLIP)</span>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[9px] font-mono font-bold block text-neutral-600">
+                    <div className="text-right" style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <span className="block font-mono font-bold text-neutral-600" style={{ display: 'block', fontSize: 9, fontWeight: 700 }}>
                         {formattedDate}
                       </span>
-                      <span className="text-[8px] font-mono text-neutral-500">
+                      <span className="block font-mono text-neutral-500" style={{ display: 'block', fontSize: 8 }}>
                         {order.isPackingInProgress ? 'ISI BOX TERCATAT' : 'WMS PACKING VERIFIED'}
                       </span>
                     </div>
                   </div>
 
                   {/* Order & Customer Summary Info Box */}
-                  <div className="bg-neutral-50 border border-neutral-300 rounded-lg p-2.5 text-[10px] leading-tight space-y-1">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <span className="text-neutral-500 block text-[9px]">Order ID / No. Resi:</span>
-                        <strong className="font-mono text-black text-xs font-black">{resolvedOrderId}</strong>
+                  <div className="bg-neutral-50 rounded-lg text-black" style={{ border: '1.5px solid #000', borderRadius: 8, padding: '7px 9px', backgroundColor: '#fafafa', lineHeight: 1.2 }}>
+                    <div>
+                      <span style={{ display: 'block', fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#525252' }}>
+                        Nama PO / Penerima:
+                      </span>
+                      <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.12, color: '#000', wordBreak: 'break-word' }}>
+                        {resolvedCustomer}
                       </div>
-                      <div>
-                        <span className="text-neutral-500 block text-[9px]">Penerima (Customer):</span>
-                        <strong className="text-black truncate block">{resolvedCustomer}</strong>
-                        <span className="text-neutral-600 font-mono text-[9px]">{resolvedPhone}</span>
-                      </div>
+                      {resolvedPhone && resolvedPhone !== '-' && (
+                        <div style={{ fontSize: 10, fontFamily: 'monospace, Courier, sans-serif', color: '#404040', marginTop: 1 }}>
+                          {resolvedPhone}
+                        </div>
+                      )}
                     </div>
 
-                    {order.boxNumber && <div className="font-black text-black" style={{ fontSize: 18 }}>NO BOX {order.boxNumber}{cartonLabel ? ` · ${cartonLabel}` : ''}</div>}
-                    <div className="text-[10px] text-black"><span className="text-neutral-500">No. Invoice: </span><span className="font-mono font-bold">{resolvedInvoice}</span></div>
-                    {order.noPo && (
-                      <div className="pt-0.5 border-t border-neutral-200 text-[9px]">
-                        <span className="text-neutral-500">No. PO / Ref: </span>
-                        <span className="font-mono font-bold text-black">{order.noPo}</span>
+                    {resolvedNoPo && (
+                      <div style={{ borderTop: '1.5px solid #000', marginTop: 4, paddingTop: 3, display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 13, fontWeight: 800, color: '#000', textTransform: 'uppercase' }}>No. PO:</span>
+                        <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.1, fontFamily: 'monospace, Courier, sans-serif', color: '#000', wordBreak: 'break-word' }}>
+                          {resolvedNoPo}
+                        </span>
                       </div>
                     )}
+
+                    {order.boxNumber && (
+                      <div style={{ borderTop: '1px solid #000', marginTop: 4, paddingTop: 3, fontSize: 18, fontWeight: 900, lineHeight: 1.15, color: '#000' }}>
+                        NO BOX {order.boxNumber}{cartonLabel ? ` · ${cartonLabel}` : ''}
+                      </div>
+                    )}
+
+                    <div style={{ borderTop: '1px solid #d4d4d4', marginTop: 4, paddingTop: 3, fontSize: 10, lineHeight: 1.3, color: '#000', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 10px' }}>
+                      <div>
+                        <span style={{ color: '#525252' }}>Order ID: </span>
+                        <strong style={{ fontFamily: 'monospace, Courier, sans-serif', fontWeight: 800 }}>{resolvedOrderId}</strong>
+                      </div>
+                      {resolvedInvoice && (
+                        <div>
+                          <span style={{ color: '#525252' }}>No. Invoice: </span>
+                          <strong style={{ fontFamily: 'monospace, Courier, sans-serif', fontWeight: 800 }}>{resolvedInvoice}</strong>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Compact Barcode for Packing Slip */}
-                  <div className="flex justify-center py-0.5">
+                  <div className="flex justify-center" style={{ display: 'flex', justifyContent: 'center', padding: '1px 0' }}>
                     <svg ref={barcodeSvgPage2Ref} className="max-w-full h-auto"></svg>
                   </div>
 
                   {/* TABEL DESKRIPSI ISI PAKET */}
                   <div className="flex-1 flex flex-col justify-between">
                     <div className="border border-black rounded-lg overflow-hidden">
-                      <div className="bg-neutral-900 text-white font-extrabold text-[10px] uppercase px-3 py-1.5 grid grid-cols-12 gap-2 tracking-wider">
+                      <div className="bg-neutral-900 text-white font-extrabold text-[10px] uppercase px-3 py-1.5 grid grid-cols-12 gap-2 tracking-wider" style={{ backgroundColor: '#171717', color: '#fff', padding: '5px 10px', fontSize: 10, fontWeight: 800 }}>
                         <div className="col-span-1 text-center">No</div>
                         <div className="col-span-8">SKU ID</div>
                         <div className="col-span-3 text-right">Qty</div>
@@ -850,9 +970,10 @@ export default function ShippingReceiptModal({
                         {itemsList.map((item, idx) => (
                           <div 
                             key={`item-${item.id || idx}`} 
-                            className={`px-3 py-2 grid grid-cols-12 gap-2 text-xs items-center ${
+                            className={`px-3 py-1.5 grid grid-cols-12 gap-2 text-xs items-center ${
                               idx % 2 === 1 ? 'bg-neutral-50' : 'bg-white'
                             }`}
+                            style={{ padding: '4px 10px', borderTop: idx > 0 ? '1px solid #e5e5e5' : 'none' }}
                           >
                             <div className="col-span-1 text-center font-mono font-bold text-neutral-500">
                               {idx + 1}
@@ -868,7 +989,7 @@ export default function ShippingReceiptModal({
                       </div>
 
                       {/* Total Baris Kuantitas */}
-                      <div className="bg-neutral-100 border-t-2 border-black px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold">
+                      <div className="bg-neutral-100 border-t-2 border-black px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold" style={{ backgroundColor: '#f5f5f5', borderTop: '2px solid #000', padding: '5px 10px' }}>
                         <div className="flex items-center gap-1 text-neutral-700">
                           <Boxes className="w-3.5 h-3.5 text-black" />
                           <span>{t('receipt.totalItems')}</span>
@@ -881,14 +1002,14 @@ export default function ShippingReceiptModal({
                     </div>
 
                     {/* Operator Signatures / Audit Footer */}
-                    <div className="mt-2 border-t border-neutral-300 pt-1.5 flex items-center justify-between text-[8px] font-mono text-neutral-600">
+                    <div className="mt-2 border-t border-neutral-300 pt-1.5 flex items-center justify-between text-[8px] font-mono text-neutral-600" style={{ fontSize: 8.5 }}>
                       <div>
                         Input: <strong className="text-black">{order.inputByName || 'Admin'}</strong> • 
                         Picker: <strong className="text-black">{order.pickerName || '-'}</strong> • 
                         Packer: <strong className="text-black">{order.packerName || '-'}</strong>
                       </div>
                       <div>
-                        CS: {senderReady ? sender.phone : '—'}
+                        CS: {senderReady && sender ? (sender.phone || '-') : '—'}
                       </div>
                     </div>
 
@@ -923,11 +1044,15 @@ export default function ShippingReceiptModal({
           <button
             disabled={!senderReady}
             onClick={handlePrint}
-            className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-450 text-slate-950 text-xs font-black rounded-xl tracking-wider uppercase transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/15"
+            className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-450 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 text-xs font-black rounded-xl tracking-wider uppercase transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/15"
           >
             <Printer className="w-4 h-4" />
             <span>
-              {includePage2 ? t('receipt.printTwoPages') : t('receipt.printOnePage')}
+              {senderLoading
+                ? 'Memuat pengirim…'
+                : includePage2
+                  ? t('receipt.printTwoPages')
+                  : t('receipt.printOnePage')}
             </span>
           </button>
 
