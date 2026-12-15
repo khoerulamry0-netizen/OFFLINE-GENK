@@ -457,7 +457,7 @@ export default function InboundManager({
         rowExp = parts[5] || '';
         rowBoxCount = parts[6] === '-' ? '' : parts[6] || '';
         rowLoc = rowCondition === 'DAMAGE' ? 'KARANTINA' : parts[7] || defaultLocation || 'RAK-A01';
-        rowName = parts[8] || '';
+        rowName = parts[8] === '-' ? '' : parts[8] || '';
         rowPc = parts[9] || '';
         rowNotes = [rowCondition === 'DAMAGE' ? 'Kondisi: Damage' : 'Kondisi: Good', rowBoxCount ? `Box: ${rowBoxCount}` : '']
           .filter(Boolean)
@@ -661,7 +661,7 @@ export default function InboundManager({
             const isDamage = /damage|rusak|karantina|bad/i.test(rawCondition);
             const cleanName = rawName ? rawName.replace(/\t/g, ' ').trim() : '';
             if (rawBarcode || rawCondition || rawBoxCount || rawProductionCode) {
-              lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || defaultLocation}\t${cleanName.replace(/\t/g, ' ')}${rawProductionCode ? `\t${rawProductionCode}` : ''}`);
+              lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || defaultLocation || 'RAK-A01'}\t${cleanName.replace(/\t/g, ' ') || '-'}${rawProductionCode ? `\t${rawProductionCode}` : ''}`);
             } else {
               const loc = rawLocation || defaultLocation || 'RAK-A01';
               lines.push(cleanName ? `${skuId}\t${cleanName}\t${qtyStr}\t${loc}\t${exp}` : `${skuId}\t${qtyStr}\t${loc}\t${exp}`);
