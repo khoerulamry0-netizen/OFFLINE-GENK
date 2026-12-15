@@ -683,9 +683,9 @@ export default function ShippingReceiptModal({
               </div>
 
               <div id="receipt-page-1" className="shipping-receipt-page print-page-wrapper bg-white text-black rounded-2xl p-3 sm:p-4 shadow-md font-sans text-xs flex flex-col justify-between max-w-[420px] mx-auto border-2 border-black">
-                {order.boxNumber && <div className="mb-2 flex items-center justify-between gap-2 border-2 border-black px-2 py-1 text-black">
-                  <span className="text-lg font-black tracking-wide">{cartonLabel || 'NO BOX'}</span>
-                  <span className="font-mono text-xs font-bold">{order.boxNumber}</span>
+                {order.boxNumber && <div className="text-black text-center" style={{ border: '3px solid #000', marginBottom: 8, padding: '4px 8px' }}>
+                  <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.05, letterSpacing: '0.03em' }}>{cartonLabel || 'NO BOX'}</div>
+                  <div style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.2, fontFamily: 'monospace, Courier, sans-serif' }}>BOX {order.boxNumber}</div>
                 </div>}
                 {/* 1. TOP BARCODE OF ORDER ID */}
                 <div className="flex flex-col items-center justify-center pt-1 pb-2 border-b border-black">
@@ -822,7 +822,7 @@ export default function ShippingReceiptModal({
                       </div>
                     </div>
 
-                    {order.boxNumber && <div className="text-sm font-bold text-black">NO BOX {order.boxNumber}{cartonLabel ? ` · ${cartonLabel}` : ''}</div>}
+                    {order.boxNumber && <div className="font-black text-black" style={{ fontSize: 18 }}>NO BOX {order.boxNumber}{cartonLabel ? ` · ${cartonLabel}` : ''}</div>}
                     <div className="text-[10px] text-black"><span className="text-neutral-500">No. Invoice: </span><span className="font-mono font-bold">{resolvedInvoice}</span></div>
                     {order.noPo && (
                       <div className="pt-0.5 border-t border-neutral-200 text-[9px]">
