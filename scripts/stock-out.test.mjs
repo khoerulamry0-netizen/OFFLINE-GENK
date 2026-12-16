@@ -60,3 +60,10 @@ test('SQL 10 allows the stock_out collection', () => {
   const sql = readFileSync(new URL('../supabase/setup-baru/10_stock_out_collection.sql', import.meta.url), 'utf8');
   assert.match(sql, /'settings', 'stock_out'/);
 });
+
+test('setup SQL 11 protects stock_out documents from change and delete like logs', () => {
+  const sql = readFileSync(new URL('../supabase/setup-baru/11_protect_stock_out.sql', import.meta.url), 'utf8');
+  assert.match(sql, /if old\.collection_name='stock_out' and \(tg_op='DELETE' or new\.payload is distinct from old\.payload\) then raise exception/);
+  assert.match(sql, /if old\.collection_name='logs' and \(tg_op='DELETE'/);
+  assert.match(sql, /PERIOD_ARCHIVE' and current_user='postgres' then return old/);
+});
