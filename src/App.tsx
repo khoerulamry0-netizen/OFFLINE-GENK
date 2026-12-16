@@ -1,6 +1,7 @@
 import StockMonitoringDashboard from './components/StockMonitoringDashboard';
 import StockCountWorkflow from './components/StockCountWorkflow';
 import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, isViewerTab, stockMonitoringOnly } from './utils/stockMonitoringMode';
+import { canonicalStockId, planStockOut, reasonLabel, stockOutCondition, type StockOutDocument, type StockOutRequest } from './utils/stockOut';
 import {canBrowseInventory,canOpenWork,type OutboundMode} from './utils/dashboardView';
 import {prepareSortingUpdates,type SortingTask} from './utils/orderSorting';
 import { scanServerUnavailable, serverScanValidationAvailable } from './utils/packingValidation';
@@ -118,6 +119,7 @@ const CourierManifestManager = React.lazy(() => import('./components/CourierMani
 const MarketplaceWebhook = React.lazy(() => import('./components/MarketplaceWebhook'));
 const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterheadSettings'));
 const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'));
+const StockOutManager = React.lazy(() => import('./components/StockOutManager'));
 const StockOpnameScan = React.lazy(() => import('./components/StockOpnameScan'));
 
 export default function App() {
@@ -2186,6 +2188,70 @@ export default function App() {
     return true;
   };
 
+  // Pengeluaran Stok Non-Jual (Admin): stock leaves without a sales order, with a document and logs.
+  const stockOutLock = useRef(false);
+  const handleStockOut = async (request: StockOutRequest, documentNumber: string): Promise<StockOutDocument | null> => {
+    if (stockOutLock.current) return null;
+    if (currentUser?.role !== 'Administrator' && currentUser?.role !== 'Admin') { alert('Hanya Admin yang dapat mengeluarkan stok non-jual.'); return null; }
+    stockOutLock.current = true;
+    try {
+      const locked = getLockedStockSummary(orderHistoryRef.current);
+      const plan = planStockOut(stockRef.current, request, id => locked.byCanonicalId.get(id) || 0);
+      if (plan.ok === false) throw new Error(plan.error);
+      const timestamp = new Date().toISOString();
+      const user = currentUser?.fullName || 'Admin';
+      const document: StockOutDocument = {
+        id: 'SOUT_' + crypto.randomUUID(),
+        documentNumber,
+        timestamp,
+        reason: request.reason,
+        recipient: request.recipient.trim().slice(0, 120),
+        referenceNumber: request.referenceNumber.trim().slice(0, 80),
+        notes: request.notes.trim().slice(0, 500),
+        user,
+        items: plan.rows.map(({ item, qty }) => ({
+          stockId: canonicalStockId(item),
+          skuId: item.skuId,
+          skuName: item.skuName,
+          ...(item.brand ? { brand: item.brand } : {}),
+          location: item.location,
+          expiredDate: item.expiredDate,
+          ...(item.productionCode ? { productionCode: item.productionCode } : {}),
+          warehouseId: item.warehouseId || 'WH-CENTRAL',
+          condition: stockOutCondition(item),
+          qty,
+        })),
+        totalQty: plan.rows.reduce((sum, row) => sum + row.qty, 0),
+      };
+      const batch = writeBatch(db);
+      for (const { item, qty, remaining } of plan.rows) {
+        // Write the lot at its canonical id; an older document id (alias) is deleted in the same transaction.
+        const docId = String((item as StockItem & { __wms_document_id?: string }).__wms_document_id || item.id);
+        const sourceIds = item.__wms_source_ids?.length ? item.__wms_source_ids : [docId];
+        batch.set(doc(db, 'stock', canonicalStockId(item)), sanitizeStockDocForSupabase({
+          ...item, qty: remaining, __wms_source_ids: sourceIds, __wms_revision_document_id: item.__wms_revision_document_id || docId,
+        }));
+        const logId = 'log_sout_' + crypto.randomUUID();
+        batch.set({ ...doc(db, 'logs', logId), expectedRevision: null }, {
+          id: logId, timestamp, type: 'ADJUSTMENT', skuId: item.skuId, skuName: item.skuName, qty,
+          locationFrom: item.location, locationTo: 'NON-JUAL: ' + reasonLabel(request.reason),
+          warehouseId: item.warehouseId || 'WH-CENTRAL', expiredDate: item.expiredDate,
+          ...(item.productionCode ? { productionCode: item.productionCode } : {}),
+          description: `Pengeluaran stok non-jual ${documentNumber} · ${reasonLabel(request.reason)} · ke ${document.recipient}${document.referenceNumber ? ' · Ref ' + document.referenceNumber : ''}`,
+          user,
+        });
+      }
+      batch.set({ ...doc(db, 'stock_out', document.id), expectedRevision: null }, document);
+      await batch.commit();
+      return document;
+    } catch (e: any) {
+      alert(e?.message || 'Pengeluaran stok gagal disimpan. Muat ulang data lalu coba lagi.');
+      return null;
+    } finally {
+      stockOutLock.current = false;
+    }
+  };
+
   // 4. Process validated outbound list (both standard & bulk)
 
   const outboundBusy=useRef(false);
@@ -3208,6 +3274,12 @@ export default function App() {
                   <BulkOutbound key="branch-transfer-form" channelMode="B2B" allowedModes={['create']} initialMode="create" stock={stock} catalog={catalog} warehouses={warehouses} onProcessOutbound={onSubmit} currentUser={currentUser} orderHistory={orderHistory} branchTransferMode={{destinations}} />
                 </React.Suspense>
               )} />
+            </motion.div>
+          )}
+
+          {activeTab === 'stock-out' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="stock-out" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <StockOutManager stock={stock} orderHistory={orderHistory} currentUser={currentUser} onSubmit={handleStockOut} />
             </motion.div>
           )}
 

@@ -1,7 +1,7 @@
 import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, isViewerTab, stockMonitoringOnly } from '../utils/stockMonitoringMode';
 import AccountSecurity from './AccountSecurity';
 import React, {useState,useEffect,useRef,useMemo} from 'react';
-import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw,Link2} from 'lucide-react';
+import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw,Link2,PackageMinus} from 'lucide-react';
 import BranchPanel from './BranchPanel';
 import WriteStatus from './WriteStatus';
 import { HandheldScannerBridge, HandheldScannerButton } from './HandheldScanner';
@@ -52,6 +52,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
        { id: 'return', label: t('nav.return'), icon: RotateCcw, roles: [...management, 'Viewer'] },
        { id: 'bulk-transfer', label: t('nav.warehouseTransfer'), icon: ArrowLeftRight, roles: [...management, 'Viewer'] },
        { id: 'branch-transfer', label: 'Transfer Cabang', icon: Truck, roles: management },
+       { id: 'stock-out', label: 'Pengeluaran Stok Non-Jual', icon: PackageMinus, roles: management },
        { id: 'daily-cycle-count', label: t('nav.stockOpname'), icon: Calendar, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'so-scan', label: 'Stock Opname Scan', icon: ClipboardCheck, roles: [...management, 'Viewer', 'Operator Opname'] },
        { id: 'reconciliation', label: t('nav.reconciliation'), icon: Scale, roles: [...management, 'Viewer'] },

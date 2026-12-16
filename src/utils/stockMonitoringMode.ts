@@ -7,7 +7,7 @@ export const VIEWER_TABS = ['dashboard', 'inventory', 'b2b-history', 'online-his
 export const isViewerTab = (tab: string) => (VIEWER_TABS as readonly string[]).includes(tab);
 
 const stockMonitoringTabs = new Set([
-  'dashboard', 'inventory', 'bulk-transfer', 'daily-cycle-count', 'inbound', 'catalog', 'users', 'erp-integration', 'grn-letterhead', 'branch-transfer', 'stock-accuracy', 'so-scan',
+  'dashboard', 'inventory', 'bulk-transfer', 'daily-cycle-count', 'inbound', 'catalog', 'users', 'erp-integration', 'grn-letterhead', 'branch-transfer', 'stock-out', 'stock-accuracy', 'so-scan',
   'picker-hub', 'b2b-input', 'b2b-picking', 'b2b-packing', 'b2b-history', 'b2b-productivity',
   'online-input', 'online-picking', 'online-sorting', 'online-packing', 'online-history',
 ]);
