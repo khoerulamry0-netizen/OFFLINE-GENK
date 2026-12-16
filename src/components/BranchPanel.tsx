@@ -119,6 +119,14 @@ export default function BranchPanel({
     void load();
   }, [currentUser?.id]);
 
+  // Esc closes the Master Cabang dialog (same as the X button).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { setOpen(false); cancelEdit(); setError(''); setSuccessMsg(''); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || busy) return;

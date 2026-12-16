@@ -48,7 +48,7 @@ export default function BrandingModal({
             </div>
             <div>
               <h3 className="text-base font-bold text-white">Ganti Logo &amp; Branding WMS</h3>
-              <p className="text-xs text-slate-400">Ubah URL gambar logo dan nama identitas supermarket</p>
+              <p className="text-xs text-slate-400">Ubah URL gambar logo dan nama identitas gudang</p>
             </div>
           </div>
           <button 

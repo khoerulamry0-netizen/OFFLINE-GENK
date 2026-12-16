@@ -341,7 +341,7 @@ export default function ShippingReceiptModal({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Resi_BLUES_WMS_${resolvedOrderId}.txt`;
+    link.download = `Resi_OD_WMS_${resolvedOrderId}.txt`;
     link.click();
     URL.revokeObjectURL(url);
   };

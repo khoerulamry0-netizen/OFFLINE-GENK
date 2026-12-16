@@ -2976,7 +2976,7 @@ export default function InboundManager({
                                     <input
                                       type="text"
                                       value={currentRack}
-                                      placeholder="Wajib isi Rak"
+                                      placeholder="Isi rak"
                                       onChange={e =>
                                         setPutawayLocationOverrides(prev => ({
                                           ...prev,

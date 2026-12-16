@@ -77,8 +77,8 @@ html[data-theme="dark"][data-accent="safety"] body.theme-citrus {
   html[data-theme] body.theme-citrus .blues-brand > button:first-child { border-radius: var(--ind-radius); }
   html[data-theme] body.theme-citrus .blues-brand > button:first-child:hover { background: rgba(255,255,255,.06) !important; }
   html[data-theme] body.theme-citrus .blues-brand strong {
-    font-family: var(--ind-display); font-size: 19px !important; font-weight: 800 !important;
-    letter-spacing: .04em; text-transform: uppercase; color: #fff !important;
+    font-family: var(--ind-display); font-size: 16px !important; font-weight: 800 !important;
+    letter-spacing: .02em; text-transform: uppercase; color: #fff !important; white-space: nowrap;
   }
   html[data-theme] body.theme-citrus .blues-brand strong span { color: #f97316 !important; }
   html[data-theme] body.theme-citrus .blues-brand small { color: #8d9299 !important; letter-spacing: .14em; }

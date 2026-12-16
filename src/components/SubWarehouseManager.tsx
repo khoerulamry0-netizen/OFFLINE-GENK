@@ -128,8 +128,8 @@ export default function SubWarehouseManager({
   // Transfer Form State
   const [transferSourceWh, setTransferSourceWh] = useState<string>('WH-CENTRAL');
   const [transferTargetWh, setTransferTargetWh] = useState<string>('');
-  const [transferCourier, setTransferCourier] = useState('Armada Truk Internal PT DCC');
-  const [transferVehiclePlate, setTransferVehiclePlate] = useState('B 9482 KDC');
+  const [transferCourier, setTransferCourier] = useState('');
+  const [transferVehiclePlate, setTransferVehiclePlate] = useState('');
   const [transferDriverName, setTransferDriverName] = useState('');
   const [transferDriverPhone, setTransferDriverPhone] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
@@ -639,17 +639,17 @@ export default function SubWarehouseManager({
       items: transferItems,
       totalSkus,
       totalQty,
-      courierName: transferCourier,
-      vehiclePlate: transferVehiclePlate,
-      driverName: transferDriverName || 'Driver Ekspedisi DCC',
-      driverPhone: transferDriverPhone || '-',
+      courierName: transferCourier.trim() || '-',
+      vehiclePlate: transferVehiclePlate.trim().toUpperCase() || '-',
+      driverName: transferDriverName.trim() || '-',
+      driverPhone: transferDriverPhone.trim() || '-',
       notes: transferNotes || 'Transfer mutasi stok antar cabang',
       createdBy: currentUser?.fullName || currentUser?.username || 'admin',
       createdAt: new Date().toISOString(),
       dispatchedAt: new Date().toISOString(),
       dispatchedBy: currentUser?.fullName || 'admin',
       receivedAt: new Date().toISOString(),
-      receivedBy: `${targetWh.name} Staff`
+      receivedBy: currentUser?.fullName || currentUser?.username || 'admin'
     };
 
     // Update Stock: Deduct from source warehouse, Add to target warehouse
@@ -754,6 +754,9 @@ export default function SubWarehouseManager({
       setTransferItems([]);
       setTransferNotes('');
       setTransferDriverName('');
+      setTransferCourier('');
+      setTransferVehiclePlate('');
+      setTransferDriverPhone('');
 
       // Show friendly success confirmation dialog (does not auto-hijack screen with invoice)
       setTransferSuccessDialog(newTransfer);
@@ -1583,6 +1586,22 @@ export default function SubWarehouseManager({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Pengiriman (tercetak di Surat Jalan Mutasi) */}
+              <div className="grid grid-cols-2 gap-3">
+                {([
+                  ['Ekspedisi / Armada', transferCourier, setTransferCourier, 'Mis. Armada internal / nama ekspedisi'],
+                  ['Plat Nomor', transferVehiclePlate, setTransferVehiclePlate, 'Mis. B 1234 XYZ'],
+                  ['Nama Sopir', transferDriverName, setTransferDriverName, 'Opsional'],
+                  ['Telepon Sopir', transferDriverPhone, setTransferDriverPhone, 'Opsional'],
+                ] as const).map(([label, value, setValue, placeholder]) => (
+                  <label key={label} className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                    {label}
+                    <input value={value} maxLength={80} onChange={e => setValue(e.target.value)} placeholder={placeholder}
+                      className="mt-1 w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-white normal-case tracking-normal font-normal focus:outline-none focus:border-indigo-500" />
+                  </label>
+                ))}
               </div>
 
               {/* Notes */}

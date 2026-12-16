@@ -120,7 +120,7 @@ export default function OrderFileImport({
     sheet['!cols'] = ORDER_IMPORT_TEMPLATE_COL_WIDTHS.map(col => ({ ...col }));
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Order');
-    XLSX.writeFile(book, 'Template_Import_Order_BLUES.xlsx');
+    XLSX.writeFile(book, 'Template_Import_Order_OD.xlsx');
   };
 
   const templateWithEd = () => {
