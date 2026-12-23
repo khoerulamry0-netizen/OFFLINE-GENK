@@ -12,7 +12,7 @@ interface UserManagementProps {
   onDeleteUser: (email: string) => Promise<void> | void;
 }
 
-const roles = ['Admin', 'Administrator', 'Picker', 'Packer', 'Shipping', 'Viewer', 'Operator Opname', 'Operator Inbound'];
+const roles = ['Admin', 'Administrator', 'Picker', 'Packer', 'Shipping', 'Viewer', 'Operator Opname', 'Operator Inbound', 'Finance'];
 
 export default function UserManagement({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser }: UserManagementProps) {
   const { t, language } = useLanguage();
@@ -103,7 +103,7 @@ export default function UserManagement({ users, currentUser, onAddUser, onUpdate
     setPassword('');
     setShowPassword(false);
     setBranchId(branchFilter !== 'ALL' ? branchFilter : getActiveBranch());
-    setRole(roleFilter !== 'ALL' && (currentUser?.role === 'Administrator' || roleFilter !== 'Administrator') ? roleFilter : 'Picker');
+    setRole(roleFilter !== 'ALL' && (currentUser?.role === 'Administrator' || (roleFilter !== 'Administrator' && roleFilter !== 'Finance')) ? roleFilter : 'Picker');
     setError('');
     setNotice('');
   };
@@ -166,7 +166,7 @@ export default function UserManagement({ users, currentUser, onAddUser, onUpdate
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input value={fullName} onChange={event => setFullName(event.target.value)} placeholder={t('user.fullNamePlaceholder')} maxLength={120} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
           <input value={email} readOnly className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-400" />
-          <select value={role} onChange={event => setRole(event.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{roles.filter(item=>currentUser?.role==='Administrator'||item!=='Administrator').map(item => <option key={item}>{item}</option>)}</select>
+          <select value={role} onChange={event => setRole(event.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{roles.filter(item=>currentUser?.role==='Administrator'||(item!=='Administrator'&&item!=='Finance')).map(item => <option key={item}>{item}</option>)}</select>
           <select aria-label="Cabang operator" value={branchId} onChange={e=>setBranchId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{branches.length ? branches.map(b=><option key={b.id} value={b.id}>{b.id} — {b.name}</option>) : <option value={branchId || 'CENTER'}>{branchId || 'CENTER'}</option>}</select>
         </div>
         <button disabled={busy} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{t('user.saveProfile')}</button>
@@ -251,7 +251,7 @@ export default function UserManagement({ users, currentUser, onAddUser, onUpdate
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input autoFocus value={fullName} onChange={event => setFullName(event.target.value)} placeholder={t('user.fullNamePlaceholder')} maxLength={120} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
           <input type="text" autoComplete="off" required minLength={3} maxLength={32} value={email} onChange={event => setEmail(event.target.value)} placeholder={t('user.idPlaceholder')} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
-          <select value={role} onChange={event => setRole(event.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{roles.filter(item=>currentUser?.role==='Administrator'||item!=='Administrator').map(item => <option key={item}>{item}</option>)}</select>
+          <select value={role} onChange={event => setRole(event.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{roles.filter(item=>currentUser?.role==='Administrator'||(item!=='Administrator'&&item!=='Finance')).map(item => <option key={item}>{item}</option>)}</select>
           <select aria-label="Cabang operator" value={branchId} onChange={e=>setBranchId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">{branches.length ? branches.map(b=><option key={b.id} value={b.id}>{b.id} — {b.name}</option>) : <option value={branchId || 'CENTER'}>{branchId || 'CENTER'}</option>}</select>
         </div>
         <div className="relative">

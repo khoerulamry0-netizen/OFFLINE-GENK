@@ -1,3 +1,5 @@
+import { useMasterPartners } from '../hooks/useMasterPartners';
+import { findDistributor } from '../utils/masterPartners';
 import {initialOutboundMode,isOrderRowPicked,type OutboundMode} from '../utils/dashboardView';
 import {startConfirmedOrderSession} from '../utils/confirmedOrderSession';
 import { scanServerUnavailable } from '../utils/packingValidation';
@@ -101,6 +103,9 @@ export interface BulkPendingOrder {
   orderNumber?: string;
   noPo?: string;
   customerName?: string;
+  branchTransferId?: string;
+  logisticName?: string;
+  logisticSlaDays?: number;
   customerPhone?: string;
   customerAddress?: string;
   timestamp: string;
@@ -269,6 +274,13 @@ export default function BulkOutbound({
     await deleteDoc(doc(db, 'settings', profileId));
   };
 
+  const { distributors, logistics } = useMasterPartners();
+  const distributor = useMemo(() => branchTransferMode ? undefined : findDistributor(customerName, distributors), [branchTransferMode, customerName, distributors]);
+  // null = ikuti logistik default distributor.
+  const [logisticChoice, setLogisticChoice] = useState<string | null>(null);
+  const defaultLogisticId = logistics.find(l => l.id === distributor?.logistic_id && l.is_active)?.id || '';
+  const logisticId = logisticChoice ?? defaultLogisticId;
+
   const customerContactByName = useMemo(() => {
     const map = new Map<string, { phone: string; address: string; ts: number }>();
     for (const o of orderHistory) {
@@ -295,6 +307,7 @@ export default function BulkOutbound({
 
   const handleCustomerNameChange = (nextName: string) => {
     setCustomerName(nextName);
+    setLogisticChoice(null);
     const matched = findCustomerEdProfile(nextName, customerEdProfiles);
     if (matched) {
       const nextRule = profileToEdRule(matched);
@@ -306,7 +319,9 @@ export default function BulkOutbound({
     } else {
       setAppliedProfileNotice('');
     }
-    const contact = customerContactByName.get(nextName.trim().toLowerCase());
+    const master = findDistributor(nextName, distributors);
+    const past = customerContactByName.get(nextName.trim().toLowerCase());
+    const contact = master || past ? { phone: master?.phone || past?.phone || '', address: master?.address || past?.address || '' } : undefined;
     if (contact) {
       const canFillPhone = !customerPhone.trim() || customerPhone === lastAutoFilledContactRef.current.phone;
       const canFillAddr = !customerAddress.trim() || customerAddress === lastAutoFilledContactRef.current.address;
@@ -349,10 +364,11 @@ export default function BulkOutbound({
 
   const customerNameSuggestions = useMemo(() => {
     const set = new Set<string>();
+    for (const d of distributors) if (d.payment_status !== 'TERMINATE') set.add(d.name);
     for (const p of customerEdProfiles) if (p.customerName) set.add(p.customerName);
     for (const o of orderHistory) if (o.customerName?.trim()) set.add(o.customerName.trim());
     return [...set].sort((a, b) => a.localeCompare(b));
-  }, [customerEdProfiles, orderHistory]);
+  }, [customerEdProfiles, orderHistory, distributors]);
 
   // High-level mode selection tab: 'create', 'pick', 'validate' or 'history'
   const [activeModeTab, setActiveModeTab] = useState<'create' | 'pick' | 'validate' | 'history'>(() => {
@@ -618,6 +634,9 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
             orderNumber: item.orderNumber,
             noPo: item.noPo,
             customerName: item.customerName,
+            branchTransferId: item.branchTransferId,
+            logisticName: item.logisticName,
+            logisticSlaDays: item.logisticSlaDays,
             customerPhone: item.customerPhone,
             customerAddress: item.customerAddress,
             timestamp: item.timestamp,
@@ -1700,6 +1719,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
         if (orderNumber.trim()) outItem.orderNumber = orderNumber.trim();
         if (noPo.trim()) outItem.noPo = noPo.trim();
         if (customerName.trim()) outItem.customerName = customerName.trim();
+        if (logisticId && !branchTransferMode) outItem.logisticId = logisticId;
         if (customerPhone.trim()) outItem.customerPhone = customerPhone.trim();
         if (customerAddress.trim()) outItem.customerAddress = customerAddress.trim();
 
@@ -1708,6 +1728,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     });
 
     if(!await onProcessOutbound(outboundItemsToProcess))return;
+    setLogisticChoice(null);
     handleClear();
     setOrderNumber('');
     setNoPo('');
@@ -1736,6 +1757,15 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     const invalidRows = parsedRows.filter(r => !r.isValid);
     if (branchTransferMode && !customerName.trim()) {
       setBulkProcessError('Pilih cabang tujuan transfer terlebih dahulu.');
+      return;
+    }
+
+    if (distributor?.payment_status === 'TERMINATE') {
+      setBulkProcessError(`${distributor.name} berstatus Terminate (kontrak berakhir). Order baru tidak bisa dibuat.`);
+      return;
+    }
+    if (distributor?.payment_status === 'HOLD' && !effectiveRequirePacking) {
+      setBulkProcessError(`${distributor.name} berstatus Hold. Buat order sebagai draft; stok belum boleh keluar sampai Finance mengubahnya ke Kirim.`);
       return;
     }
 
@@ -1925,6 +1955,10 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           customerEdProfiles={customerEdProfiles}
           customerName={customerName}
           customerNameSuggestions={customerNameSuggestions}
+          distributor={distributor}
+          logisticId={logisticId}
+          logistics={logistics}
+          setLogisticId={setLogisticChoice}
           customerPhone={customerPhone}
           handleAddAllocationLine={handleAddAllocationLine}
           handleBarcodeScan={handleBarcodeScan}
@@ -1990,6 +2024,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           confirmedPickingIds={confirmedPickingIds}
           currentUser={currentUser}
           filteredPickerPendingOrders={filteredPickerPendingOrders}
+          distributors={distributors}
           handleCancelPicking={handleCancelPicking}
           handleForceReleaseLock={handleForceReleaseLock}
           handleStartPicking={handleStartPicking}

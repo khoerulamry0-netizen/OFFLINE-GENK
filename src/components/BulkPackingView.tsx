@@ -258,6 +258,12 @@ export default function BulkPackingView({
                                     <span className="font-mono font-bold text-slate-200">{ord.orderNumber}</span>
                                   </div>
                                 )}
+                                {ord.logisticName && (
+                                  <div className="flex justify-between">
+                                    <span className="text-slate-500 font-medium">Logistik:</span>
+                                    <span className="font-bold text-slate-200">{ord.logisticName}{ord.logisticSlaDays ? ` (SLA ${ord.logisticSlaDays} hari)` : ''}</span>
+                                  </div>
+                                )}
                                 {ord.noPo && (
                                   <div className="flex justify-between">
                                     <span className="text-slate-500 font-medium">No. PO:</span>

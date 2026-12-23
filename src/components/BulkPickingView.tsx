@@ -1,3 +1,4 @@
+import { pickingBlock, type Distributor } from '../utils/masterPartners';
 import type { BulkPendingOrder } from './BulkOutbound';
 import type { ChannelOperationType } from '../types';
 import type { OrderSessionData } from '../utils/orderSession';
@@ -18,6 +19,7 @@ export interface BulkPickingViewProps {
   confirmedPickingIds: { [id: string]: boolean; };
   currentUser: { username: string; role: string; fullName: string; };
   filteredPickerPendingOrders: BulkPendingOrder[];
+  distributors: Distributor[];
   handleCancelPicking: () => void;
   handleForceReleaseLock: (refNum: string, type: "picking" | "packing") => void;
   handleStartPicking: (refNum: string) => Promise<void>;
@@ -53,6 +55,7 @@ export default function BulkPickingView({
   confirmedPickingIds,
   currentUser,
   filteredPickerPendingOrders,
+  distributors,
   handleCancelPicking,
   handleForceReleaseLock,
   handleStartPicking,
@@ -217,6 +220,12 @@ export default function BulkPickingView({
                                     <span className="font-mono font-bold text-slate-200">{ord.orderNumber}</span>
                                   </div>
                                 )}
+                                {ord.logisticName && (
+                                  <div className="flex justify-between">
+                                    <span className="text-slate-500 font-medium">Logistik:</span>
+                                    <span className="font-bold text-slate-200">{ord.logisticName}{ord.logisticSlaDays ? ` (SLA ${ord.logisticSlaDays} hari)` : ''}</span>
+                                  </div>
+                                )}
                                 {ord.noPo && (
                                   <div className="flex justify-between">
                                     <span className="text-slate-500 font-medium">No. PO:</span>
@@ -239,7 +248,18 @@ export default function BulkPickingView({
                               </div>
                             </div>
     
-                            {isBeingPickedByOther ? (
+                            {pickingBlock(ord, distributors) ? (
+                              <div className="mt-4 space-y-1.5">
+                                <button
+                                  disabled
+                                  className="w-full py-2.5 text-xs font-extrabold rounded-lg flex items-center justify-center gap-2 bg-slate-800 text-slate-400 border border-slate-700/80 cursor-not-allowed"
+                                >
+                                  <Lock className="w-3.5 h-3.5 text-amber-400" />
+                                  {pickingBlock(ord, distributors) === 'HOLD' ? 'HOLD: menunggu pembayaran' : 'TERMINATE: kontrak berakhir'}
+                                </button>
+                                <p className="px-1 text-[10px] text-slate-400">Picking terkunci. Hubungi Finance untuk mengubah status distributor.</p>
+                              </div>
+                            ) : isBeingPickedByOther ? (
                               <div className="mt-4 space-y-1.5">
                                 <button
                                   disabled

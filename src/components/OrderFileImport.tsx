@@ -1,3 +1,5 @@
+import { useMasterPartners } from '../hooks/useMasterPartners';
+import { pickingBlock } from '../utils/masterPartners';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Upload, Download, CheckCircle, Calendar } from 'lucide-react';
@@ -85,6 +87,15 @@ export default function OrderFileImport({
     [lines, stock, orderHistory, warehouseId, defaultEdRule, customerProfiles, lineOverrides]
   );
 
+  const { distributors } = useMasterPartners();
+  const blocked = useMemo(() => {
+    const names = { HOLD: new Set<string>(), TERMINATE: new Set<string>() };
+    for (const line of lines) {
+      const status = pickingBlock(line, distributors);
+      if (status) names[status].add(line.customerName);
+    }
+    return { hold: [...names.HOLD], terminate: [...names.TERMINATE] };
+  }, [lines, distributors]);
   const invalid = plan.filter(l => l.errors.length);
   const orderCount = new Set(lines.map(l => l.orderNumber.toUpperCase())).size;
   const button =
@@ -182,6 +193,8 @@ export default function OrderFileImport({
     const draftAtStart = draftMode;
     try {
       if (!supabase) throw new Error('Koneksi database belum tersedia.');
+      if (blocked.terminate.length) throw new Error(`Distributor berstatus Terminate: ${blocked.terminate.join(', ')}. Hapus ordernya dari file lalu unggah ulang.`);
+      if (blocked.hold.length && !draftAtStart) throw new Error(`Distributor berstatus Hold: ${blocked.hold.join(', ')}. Impor sebagai draft; stok belum boleh keluar.`);
       if (!draftAtStart && !attempt && !window.confirm('Order impor akan LANGSUNG diselesaikan (Completed) dan stok langsung dipotong tanpa picking & packing. Lanjutkan?')) return;
       let payload = attempt;
       if (!payload) {
@@ -482,6 +495,16 @@ export default function OrderFileImport({
       {plan.some(l => l.reuseCancelled) && (
         <p className="wms-info-panel rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-semibold text-blue-300">
           Nomor order yang dibatalkan akan dibuat sebagai transaksi baru. Riwayat pembatalan lama tetap tersimpan.
+        </p>
+      )}
+      {blocked.hold.length > 0 && (
+        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-400">
+          Distributor berstatus Hold: {blocked.hold.join(', ')}. Ordernya bisa diimpor sebagai draft, tetapi belum bisa dipicking.
+        </p>
+      )}
+      {blocked.terminate.length > 0 && (
+        <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs font-semibold text-red-400">
+          Distributor berstatus Terminate: {blocked.terminate.join(', ')}. Hapus ordernya dari file lalu unggah ulang.
         </p>
       )}
       {error && (

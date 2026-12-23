@@ -2030,6 +2030,9 @@ export default function HistoryOrder({
                         ) : (
                           <span className="text-slate-500 font-normal italic block">Order: -</span>
                         )}
+                        {item.logisticName && (
+                          <span className="block text-[11px] text-slate-300">Logistik: {item.logisticName}</span>
+                        )}
                         {item.noPo && (
                           <span className="flex items-center gap-1 text-[11px] text-slate-300">
                             <Tag className="w-3 h-3 text-amber-400" />

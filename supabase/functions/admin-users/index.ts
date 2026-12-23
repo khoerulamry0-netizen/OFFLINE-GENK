@@ -7,7 +7,7 @@ const corsHeaders = {
   'Content-Type': 'application/json'
 };
 
-const allowedRoles = new Set(['Admin', 'Administrator', 'Picker', 'Packer', 'Shipping', 'Viewer', 'Operator Opname', 'Operator Inbound']);
+const allowedRoles = new Set(['Admin', 'Administrator', 'Picker', 'Packer', 'Shipping', 'Viewer', 'Operator Opname', 'Operator Inbound', 'Finance']);
 
 function response(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
@@ -88,7 +88,7 @@ Deno.serve(async (request) => {
     if (createdBranch) branch = createdBranch;
   }
   if (!branch || (actor.role !== 'Administrator' && branchId !== actor.branch_id)) return response(403, { error: 'Akses cabang ditolak: Cabang "' + branchId + '" tidak terdaftar.' });
-  if (actor.role !== 'Administrator' && body.role === 'Administrator') return response(403, { error: 'Hanya kantor pusat dapat memberikan akses Administrator.' });
+  if (actor.role !== 'Administrator' && ['Administrator', 'Finance'].includes(String(body.role))) return response(403, { error: 'Hanya kantor pusat dapat memberikan akses Administrator atau Finance.' });
   const auditAccount = async (action: string, userId: string, details: Record<string, unknown>) => {
     await serviceClient.from('activity_events').insert({ branch_id: branchId, entity_type: 'accounts', entity_id: userId, action,
       actor_id: authData.user.id, actor_name: actor.full_name || authData.user.email || 'Admin',

@@ -111,6 +111,11 @@ export interface OutboundItem {
   /** Set when the order is a Transfer Cabang moved through Picking/Packing B2B (not a sale). */
   branchTransferId?: string;
   branchTransferDestination?: string;
+  /** Disalin server dari Master Distributor/Logistik saat order dibuat. */
+  distributorId?: string;
+  logisticId?: string;
+  logisticName?: string;
+  logisticSlaDays?: number;
 }
 
 export type BranchOperationType = 'B2B' | 'ONLINE' | 'HYBRID';

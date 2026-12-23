@@ -1,7 +1,7 @@
 import { isOperatorCountTab, isOperatorInboundTab, isStockMonitoringTab, isViewerTab, stockMonitoringOnly } from '../utils/stockMonitoringMode';
 import AccountSecurity from './AccountSecurity';
 import React, {useState,useEffect,useRef,useMemo} from 'react';
-import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw,Link2,PackageMinus} from 'lucide-react';
+import {LayoutDashboard,Package,Truck,ClipboardList,Boxes,ClipboardCheck,ArrowLeftRight,Calendar,LineChart,Database,Users,FileText,Menu,X,KeyRound,LogOut,ChevronRight,Moon,Sun,Scale,ShoppingCart,LayoutGrid,Palette,Check,RotateCcw,Link2,PackageMinus,Building2} from 'lucide-react';
 import BranchPanel from './BranchPanel';
 import WriteStatus from './WriteStatus';
 import { HandheldScannerBridge, HandheldScannerButton } from './HandheldScanner';
@@ -89,6 +89,8 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
      group: t('nav.masterData'),
      items: [
        { id: 'catalog', label: t('nav.catalog'), icon: Database, roles: [...management, 'Viewer'] },
+       { id: 'distributors', label: 'Master Distributor', icon: Building2, roles: [...management, 'Finance'] },
+       { id: 'logistics', label: 'Master Logistik', icon: Truck, roles: management },
        { id: 'users', label: t('nav.operators'), icon: Users, roles: management },
        { id: 'erp-integration', label: t('nav.erpIntegration'), icon: Link2, roles: management },
        { id: 'grn-letterhead', label: 'Kop GRN', icon: FileText, roles: management }
@@ -97,7 +99,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
   ];
  }, [t, branchOperationType]);
 
- const homeRoute = currentUser?.role === 'Operator Opname' ? 'so-scan' : currentUser?.role === 'Operator Inbound' ? 'inbound' : currentUser?.role === 'Shipping'
+ const homeRoute = currentUser?.role === 'Operator Opname' ? 'so-scan' : currentUser?.role === 'Operator Inbound' ? 'inbound' : currentUser?.role === 'Finance' ? 'distributors' : currentUser?.role === 'Shipping'
   ? (stockMonitoringOnly ? 'dashboard' : 'shipping-manifest')
   : currentUser?.role === 'Picker'
     ? 'picker-hub'

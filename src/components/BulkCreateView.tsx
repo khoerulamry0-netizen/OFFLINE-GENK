@@ -1,3 +1,4 @@
+import type { Distributor, Logistic } from '../utils/masterPartners';
 import type { CustomerEdProfile, EdRule } from '../utils/outboundEdPolicy';
 import type { Language } from '../i18n/LanguageContext';
 import type { LockedStockSummary } from '../utils/calculations';
@@ -27,6 +28,10 @@ export interface BulkCreateViewProps {
   customerEdProfiles: CustomerEdProfile[];
   customerName: string;
   customerNameSuggestions: string[];
+  distributor?: Distributor;
+  logisticId: string;
+  logistics: Logistic[];
+  setLogisticId: (id: string) => void;
   customerPhone: string;
   handleAddAllocationLine: (rowIndex: number) => void;
   handleBarcodeScan: (scannedValue: string) => void;
@@ -93,6 +98,10 @@ export default function BulkCreateView({
   customerEdProfiles,
   customerName,
   customerNameSuggestions,
+  distributor,
+  logisticId,
+  logistics,
+  setLogisticId,
   customerPhone,
   handleAddAllocationLine,
   handleBarcodeScan,
@@ -292,6 +301,27 @@ export default function BulkCreateView({
                     />
                   </div>
     
+                  {distributor && distributor.payment_status !== 'KIRIM' && (
+                    <p role="alert" className={`rounded-lg border px-3 py-2 text-xs font-semibold ${distributor.payment_status === 'TERMINATE' ? 'border-red-500/40 bg-red-500/10 text-red-400' : 'border-amber-500/40 bg-amber-500/10 text-amber-400'}`}>
+                      {distributor.payment_status === 'TERMINATE'
+                        ? `${distributor.name} berstatus Terminate. Order baru tidak bisa dibuat.`
+                        : `${distributor.name} berstatus Hold. Order boleh dibuat, tetapi belum bisa dipicking sampai Finance mengubahnya ke Kirim.`}
+                      {distributor.status_reason && ` Alasan: ${distributor.status_reason}`}
+                    </p>
+                  )}
+                  {!distributor && customerName.trim() && <p className="text-[10px] text-slate-400">Customer ini belum terdaftar di Master Distributor, jadi status pembayaran tidak diperiksa.</p>}
+                  <div>
+                    <label htmlFor="bulk-outbound-logistic" className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Logistik</label>
+                    <select
+                      id="bulk-outbound-logistic"
+                      value={logisticId}
+                      onChange={(e) => setLogisticId(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs bg-[#161B25] border border-slate-800 text-slate-200 rounded-lg focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                    >
+                      {!logistics.some(l => l.is_active && l.id === distributor?.logistic_id) && <option value="">Belum ditentukan</option>}
+                      {logistics.filter(l => l.is_active).map(l => <option key={l.id} value={l.id}>{l.name} (SLA {l.sla_days} hari)</option>)}
+                    </select>
+                  </div>
                   </>)}
                   {/* Smart FEFO / Order ED Policy Selector */}
                   <div className="pt-2.5 border-t border-slate-800/60 space-y-2">

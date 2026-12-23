@@ -1,3 +1,5 @@
+import { useMasterPartners } from '../hooks/useMasterPartners';
+import { pickingBlock } from '../utils/masterPartners';
 import React, { useState, useMemo } from 'react';
 import { OutboundItem, StockItem, Warehouse, WarehousePickingRouteConfig, PickingRoutePattern } from '../types';
 import { formatNumber, getProductPackSizes, isZoneOrUrbanLocation } from '../utils/calculations';
@@ -82,12 +84,14 @@ export default function BatchPickingModal({
     return activeWarehouse?.pickingRouteConfig || DEFAULT_TRUEBLUE_ROUTE_CONFIG;
   }, [activeWarehouse]);
   // 1. Group ONLY unpicked / pending orders from orderHistory (completed/picked orders will not appear here)
+  const { distributors } = useMasterPartners();
   const orderGroups = useMemo(() => {
     const groupMap = new Map<string, BatchPickingOrderGroup>();
 
     orderHistory.forEach(item => {
       // Must only include orders with Pending status
       if (item.status !== 'Pending') return;
+      if (pickingBlock(item, distributors)) return; // Hold/Terminate: picking terkunci
 
       const ref = item.referenceNumber || 'DRAFT-ORDER';
       const isItemPicked = Boolean(item.picked || item.isPicked);
@@ -111,7 +115,7 @@ export default function BatchPickingModal({
 
     // Only return orders that have NOT yet been fully picked
     return Array.from(groupMap.values()).filter(g => !g.isPicked);
-  }, [orderHistory]);
+  }, [orderHistory, distributors]);
 
   // Selected order references to include in the batch picking wave
   const [selectedOrders, setSelectedOrders] = useState<{ [ref: string]: boolean }>({});

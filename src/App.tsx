@@ -120,6 +120,8 @@ const MarketplaceWebhook = React.lazy(() => import('./components/MarketplaceWebh
 const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterheadSettings'));
 const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'));
 const StockOutManager = React.lazy(() => import('./components/StockOutManager'));
+const DistributorMaster = React.lazy(() => import('./components/DistributorMaster'));
+const LogisticMaster = React.lazy(() => import('./components/LogisticMaster'));
 const StockOpnameScan = React.lazy(() => import('./components/StockOpnameScan'));
 
 export default function App() {
@@ -456,7 +458,8 @@ export default function App() {
     let active = true;
     let readyCount = 0;
     const lightweightOperator = currentUser?.role === 'Packer' || currentUser?.role === 'Picker';
-    const isShippingOnly = currentUser?.role === 'Shipping';
+    // Shipping dan Finance cukup order + gudang; Finance hanya membuka Master Distributor.
+    const isShippingOnly = currentUser?.role === 'Shipping' || currentUser?.role === 'Finance';
     const isInboundOperator = currentUser?.role === 'Operator Inbound';
     const expectedSubscriptions = isShippingOnly ? 2 : isInboundOperator ? 4 : lightweightOperator ? 5 : 10;
     let loadingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1449,6 +1452,7 @@ export default function App() {
     ? (isOperatorCountTab(requestedTab) ? requestedTab : 'so-scan')
     : currentUser?.role === 'Operator Inbound'
       ? (isOperatorInboundTab(requestedTab) ? requestedTab : 'inbound')
+      : currentUser?.role === 'Finance' ? 'distributors'
       : stockMonitoringOnly && !isStockMonitoringTab(requestedTab) ? 'dashboard' : requestedTab;
   const [inventoryEntryFocus,setInventoryEntryFocus] = useState('ALL');
   const [outboundEntryMode,setOutboundEntryMode] = useState<OutboundMode|undefined>(undefined);
@@ -1523,6 +1527,8 @@ export default function App() {
       }
       return;
     }
+
+    if (role === 'Finance') return;
 
     if (role === 'Shipping') {
       if (!stockMonitoringOnly && activeTab !== 'shipping-manifest') {
@@ -3274,6 +3280,18 @@ export default function App() {
                   <BulkOutbound key="branch-transfer-form" channelMode="B2B" allowedModes={['create']} initialMode="create" stock={stock} catalog={catalog} warehouses={warehouses} onProcessOutbound={onSubmit} currentUser={currentUser} orderHistory={orderHistory} branchTransferMode={{destinations}} />
                 </React.Suspense>
               )} />
+            </motion.div>
+          )}
+
+          {activeTab === 'distributors' && ['Administrator', 'Admin', 'Finance'].includes(currentUser?.role || '') && (
+            <motion.div key="distributors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <DistributorMaster currentUser={currentUser} orderHistory={orderHistory} />
+            </motion.div>
+          )}
+
+          {activeTab === 'logistics' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="logistics" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <LogisticMaster />
             </motion.div>
           )}
 

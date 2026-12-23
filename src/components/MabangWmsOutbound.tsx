@@ -1,3 +1,5 @@
+import { useMasterPartners } from '../hooks/useMasterPartners';
+import { pickingBlock } from '../utils/masterPartners';
 import {findActiveBasketConflicts, formatBasketConflictSummary, selectSortLoadCandidates, type SortingTask} from '../utils/orderSorting';
 import {buildMasterBasketMonitorData} from '../utils/masterBasketTracker';
 import {isOrderClaimedByAnotherPicker, type OrderIssueReportInput, type OrderSessionData, type OrderSessionResult} from '../utils/orderSession';
@@ -394,13 +396,16 @@ export default function MabangWmsOutbound({
 
   const pickerActorName = (currentUser?.fullName || 'Picker Staff').trim();
 
+  const { distributors } = useMasterPartners();
+  const paymentLocked = (ord: { items: OutboundItem[] }) => Boolean(ord.items[0] && pickingBlock(ord.items[0], distributors));
+
   // Available unpicked orders for M Distribution
   // Otomatis mengecualikan order yang sudah isPicked, selesai pada batch lokal, atau sedang diklaim Picker lain
   const unpickedOrders = useMemo(() => {
     return pendingOrders.filter(
-      ord => !ord.isPicked && !distCompletedBatchRefs.includes(ord.referenceNumber) && !isOrderClaimedByAnotherPicker(ord, pickerActorName)
+      ord => !ord.isPicked && !paymentLocked(ord) && !distCompletedBatchRefs.includes(ord.referenceNumber) && !isOrderClaimedByAnotherPicker(ord, pickerActorName)
     );
-  }, [pendingOrders, distCompletedBatchRefs, pickerActorName]);
+  }, [pendingOrders, distCompletedBatchRefs, pickerActorName, distributors]);
 
   // Deteksi real-time apakah kode keranjang yang sedang diketik picker sedang aktif dipakai oleh batch lain
   const typedBasketConflict = useMemo(() => {
@@ -518,7 +523,7 @@ export default function MabangWmsOutbound({
       !(ord.pickingBy || '').trim() && !(ord.masterBasketNumber || ord.basketNumber || '').trim();
     const candidateOrders = pendingOrders
       .filter(ord => {
-        if (ord.isPicked || combinedExcludedRefs.has(ord.referenceNumber)) return false;
+        if (ord.isPicked || paymentLocked(ord) || combinedExcludedRefs.has(ord.referenceNumber)) return false;
         if (isOrderClaimedByAnotherPicker(ord, pickerActorName)) return false;
         if (distShipVia === 'ALL') return true;
         return ord.courier?.toLowerCase() === distShipVia.toLowerCase();
