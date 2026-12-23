@@ -82,6 +82,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
    {
      group: t('nav.shippingGroup'),
      items: [
+       { id: 'shipment', label: 'Pengiriman & Resi', icon: Truck, roles: [...management, 'Shipping'] },
        { id: 'shipping-manifest', label: t('nav.shippingManifest'), icon: Truck, roles: [...management, 'Viewer', 'Shipping'] }
      ]
    },
@@ -100,7 +101,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
  }, [t, branchOperationType]);
 
  const homeRoute = currentUser?.role === 'Operator Opname' ? 'so-scan' : currentUser?.role === 'Operator Inbound' ? 'inbound' : currentUser?.role === 'Finance' ? 'distributors' : currentUser?.role === 'Shipping'
-  ? (stockMonitoringOnly ? 'dashboard' : 'shipping-manifest')
+  ? 'shipment'
   : currentUser?.role === 'Picker'
     ? 'picker-hub'
     : currentUser?.role === 'Packer'

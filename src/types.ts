@@ -116,6 +116,11 @@ export interface OutboundItem {
   logisticId?: string;
   logisticName?: string;
   logisticSlaDays?: number;
+  resiNumber?: string;
+  /** Tanggal diterima customer, YYYY-MM-DD (WIB). */
+  deliveredDate?: string;
+  deliveredTo?: string;
+  deliveredBy?: string;
 }
 
 export type BranchOperationType = 'B2B' | 'ONLINE' | 'HYBRID';

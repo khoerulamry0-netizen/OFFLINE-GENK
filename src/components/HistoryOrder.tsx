@@ -1,3 +1,4 @@
+import { formatIsoDate } from '../utils/shipments';
 import {createPortal} from 'react-dom';
 import BoxReceiptButtons from './BoxReceiptButtons';
 import ShippingReceiptModal,{type ShippingOrderData} from './ShippingReceiptModal';
@@ -2032,6 +2033,11 @@ export default function HistoryOrder({
                         )}
                         {item.logisticName && (
                           <span className="block text-[11px] text-slate-300">Logistik: {item.logisticName}</span>
+                        )}
+                        {item.shipped && (
+                          <span className="block text-[11px] text-slate-300">
+                            {item.deliveredDate ? `Diterima ${formatIsoDate(item.deliveredDate)}` : 'Dikirim'}{item.resiNumber ? `, resi ${item.resiNumber}` : ''}
+                          </span>
                         )}
                         {item.noPo && (
                           <span className="flex items-center gap-1 text-[11px] text-slate-300">

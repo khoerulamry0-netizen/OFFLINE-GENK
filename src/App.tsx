@@ -121,6 +121,7 @@ const GrnLetterheadSettings = React.lazy(() => import('./components/GrnLetterhea
 const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'));
 const StockOutManager = React.lazy(() => import('./components/StockOutManager'));
 const DistributorMaster = React.lazy(() => import('./components/DistributorMaster'));
+const ShipmentManager = React.lazy(() => import('./components/ShipmentManager'));
 const LogisticMaster = React.lazy(() => import('./components/LogisticMaster'));
 const StockOpnameScan = React.lazy(() => import('./components/StockOpnameScan'));
 
@@ -1453,6 +1454,7 @@ export default function App() {
     : currentUser?.role === 'Operator Inbound'
       ? (isOperatorInboundTab(requestedTab) ? requestedTab : 'inbound')
       : currentUser?.role === 'Finance' ? 'distributors'
+      : currentUser?.role === 'Shipping' && (stockMonitoringOnly || requestedTab !== 'shipping-manifest') ? 'shipment'
       : stockMonitoringOnly && !isStockMonitoringTab(requestedTab) ? 'dashboard' : requestedTab;
   const [inventoryEntryFocus,setInventoryEntryFocus] = useState('ALL');
   const [outboundEntryMode,setOutboundEntryMode] = useState<OutboundMode|undefined>(undefined);
@@ -1510,7 +1512,7 @@ export default function App() {
   };
 
   // Enforce role-based and branch-operation-type tab containment:
-  // - Shipping: hanya 'shipping-manifest'
+  // - Shipping: hanya 'shipment' (dan 'shipping-manifest' di luar produksi)
   // - Picker: 'picker-hub', 'inventory' (lihat), 'b2b-picking' (B2B/HYBRID), 'online-picking' (ONLINE/HYBRID)
   // - Packer: 'inventory' (lihat), 'b2b-packing' (B2B/HYBRID), 'online-sorting' & 'online-packing' (ONLINE/HYBRID)
   // - Viewer: hanya Dashboard, Stok, Riwayat Order, Katalog; hanya lihat + Export Excel
@@ -1528,14 +1530,7 @@ export default function App() {
       return;
     }
 
-    if (role === 'Finance') return;
-
-    if (role === 'Shipping') {
-      if (!stockMonitoringOnly && activeTab !== 'shipping-manifest') {
-        setActiveTab('shipping-manifest');
-      }
-      return;
-    }
+    if (role === 'Finance' || role === 'Shipping') return; // tab dikunci di activeTab
 
     if (role === 'Picker') {
       const allowedPickerTabs = [
@@ -2982,7 +2977,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {isLoggedIn && currentUser?.role !== 'Shipping' && stock.length === 0 && (
+          {isLoggedIn && currentUser?.role !== 'Shipping' && currentUser?.role !== 'Finance' && stock.length === 0 && (
             <div className="mb-6 bg-gradient-to-r from-amber-500/10 via-purple-500/10 to-indigo-500/10 border border-amber-500/30 rounded-2xl p-4 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="p-3 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/30 shrink-0">
@@ -3286,6 +3281,12 @@ export default function App() {
           {activeTab === 'distributors' && ['Administrator', 'Admin', 'Finance'].includes(currentUser?.role || '') && (
             <motion.div key="distributors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
               <DistributorMaster currentUser={currentUser} orderHistory={orderHistory} />
+            </motion.div>
+          )}
+
+          {activeTab === 'shipment' && ['Administrator', 'Admin', 'Shipping'].includes(currentUser?.role || '') && (
+            <motion.div key="shipment" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <ShipmentManager key={getActiveBranch()} orderHistory={orderHistory} currentUser={currentUser} />
             </motion.div>
           )}
 
