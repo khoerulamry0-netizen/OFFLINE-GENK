@@ -36,6 +36,10 @@ export interface PlanOrderImportOptions {
   customerProfiles?: CustomerEdProfile[];
   lineOverrides?: Record<number, EdRule>;
   now?: Date;
+  /** Reserve what is available and report the rest as shortQty instead of rejecting the row. */
+  allowPartial?: boolean;
+  /** When given, a SKU outside this set is reported as unknown instead of as missing stock. */
+  knownSkus?: Set<string>;
 }
 
 export const ORDER_IMPORT_TEMPLATE_HEADERS = [
@@ -258,6 +262,7 @@ export function planOrderImport(
     const errors = [...line.errors];
     let allocations: { stock: StockItem; qty: number }[] = [];
     let availableEds: AvailableEdBucket[] = [];
+    let shortQty = 0;
 
     // Resolve ED rule precedence: inline override > Excel Min/Request ED > Customer Profile > Import Default
     let appliedEdRule: EdRule = defaultRule;
@@ -281,6 +286,10 @@ export function planOrderImport(
       errors.push('Nomor order sudah terdaftar (aktif/selesai) di cabang ini.');
     }
 
+    if (line.skuId && options?.knownSkus && !options.knownSkus.has(line.skuId)) {
+      errors.push('SKU tidak ada di Katalog SKU. Periksa penulisannya.');
+    }
+
     const matches = pool.filter(s => s.skuId.toUpperCase() === line.skuId && s.qty > 0);
     const result = allocateStockWithEdRule(matches, line.qty, appliedEdRule, {
       now,
@@ -290,7 +299,11 @@ export function planOrderImport(
 
     if (!errors.length) {
       if (!result.ok) {
-        errors.push(result.reason || 'Stok bebas tidak mencukupi.');
+        shortQty = line.qty - result.matchingAvailable;
+        if (!options?.allowPartial) errors.push(result.reason || 'Stok bebas tidak mencukupi.');
+        else if (result.matchingAvailable > 0) {
+          allocations = allocateStockWithEdRule(matches, result.matchingAvailable, appliedEdRule, { now, mutatePool: true }).allocated;
+        }
       } else {
         allocations = result.allocated;
       }
@@ -306,6 +319,7 @@ export function planOrderImport(
       ...line,
       errors,
       allocations,
+      shortQty,
       reuseCancelled,
       appliedEdRule,
       appliedEdSource,
