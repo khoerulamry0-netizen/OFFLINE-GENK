@@ -105,7 +105,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
             <input ref={fileInput} type="file" accept=".xlsx,.csv" aria-label="File master distributor" className="hidden" onChange={e => void readFile(e.target.files?.[0])} />
           </>}
           <button type="button" disabled={!visible.length} onClick={() => writeBook(distributorExportRows(visible, logistics), `Master_Distributor_${new Date().toISOString().slice(0, 10)}.xlsx`)} className={button}><FileSpreadsheet className="h-4 w-4" /> Export Excel</button>
-          {canEdit && <button type="button" onClick={() => { setFailure(''); setForm({ code: '', name: '', address: '', phone: '', logisticId: '', notes: '' }); }} className={button + ' bg-slate-900 text-white'}><Plus className="h-4 w-4" /> Tambah Distributor</button>}
+          {canEdit && <button type="button" onClick={() => { setFailure(''); setForm({ code: '', name: '', address: '', phone: '', logisticId: '', notes: '' }); }} className={button + ' wms-solid'}><Plus className="h-4 w-4" /> Tambah Distributor</button>}
         </div>
       </header>
 
@@ -119,7 +119,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
           <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Cari distributor" placeholder="Cari kode, nama, alamat, atau logistik" className="w-full rounded-lg border border-slate-300 bg-white p-2 pl-9 text-sm" />
         </div>
         {(['ALL', ...PAYMENT_STATUSES.map(s => s.id)] as const).map(id => (
-          <button key={id} type="button" aria-pressed={statusFilter === id} onClick={() => setStatusFilter(id)} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${statusFilter === id ? 'bg-slate-900 text-white' : ''}`}>
+          <button key={id} type="button" aria-pressed={statusFilter === id} onClick={() => setStatusFilter(id)} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${statusFilter === id ? 'wms-solid' : ''}`}>
             {id === 'ALL' ? 'Semua' : statusLabel(id)} ({id === 'ALL' ? distributors.length : distributors.filter(d => d.payment_status === id).length})
           </button>
         ))}
@@ -169,7 +169,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
             {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" data-modal-close disabled={busy} onClick={() => setForm(null)} className={button}>Batal</button>
-              <button type="submit" disabled={busy} className={button + ' bg-slate-900 text-white'}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+              <button type="submit" disabled={busy} className={button + ' wms-solid'}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
             </div>
           </form>
         </ModalFrame>
@@ -201,7 +201,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
             {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" data-modal-close disabled={busy} onClick={() => setStatusForm(null)} className={button}>Tutup</button>
-              {canSetStatus && <button type="submit" disabled={busy || statusForm.status === statusForm.item.payment_status} className={button + ' bg-slate-900 text-white'}>{busy ? 'Menyimpan…' : 'Simpan Status'}</button>}
+              {canSetStatus && <button type="submit" disabled={busy || statusForm.status === statusForm.item.payment_status} className={button + ' wms-solid'}>{busy ? 'Menyimpan…' : 'Simpan Status'}</button>}
             </div>
           </form>
         </ModalFrame>
@@ -216,7 +216,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
             {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" data-modal-close disabled={busy} onClick={() => setImportRows(null)} className={button}>Batal</button>
-              <button type="button" disabled={busy || !importRows.rows.length || importRows.errors.length > 0} onClick={() => void run('save_distributors', { p_rows: importRows.rows }, data => `✓ Impor selesai: ${data?.created || 0} baru, ${data?.updated || 0} diperbarui.`)} className={button + ' bg-slate-900 text-white'}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+              <button type="button" disabled={busy || !importRows.rows.length || importRows.errors.length > 0} onClick={() => void run('save_distributors', { p_rows: importRows.rows }, data => `✓ Impor selesai: ${data?.created || 0} baru, ${data?.updated || 0} diperbarui.`)} className={button + ' wms-solid'}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
             </div>
           </div>
         </ModalFrame>

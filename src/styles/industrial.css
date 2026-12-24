@@ -189,3 +189,11 @@ html[data-theme="dark"][data-accent="safety"] body.theme-citrus {
   html[data-theme] body.theme-citrus .trueblue-dashboard-overview :is(.dash-work-card, .dash-metric, .dash-today-card, .dash-expiry-panel) { border-radius: 4px; }
   html[data-theme] body.theme-citrus .dash-section-heading { font-family: var(--ind-display); text-transform: uppercase; letter-spacing: .05em; }
 }
+
+/* --- Solid button (main action or selected tab). Must outrank the shell's slate remapping. --- */
+html[data-theme] body.theme-citrus button.wms-solid,
+html[data-theme] body.theme-citrus button.wms-solid:hover {
+  background: var(--gpt-accent) !important;
+  border-color: var(--gpt-accent) !important;
+  color: var(--gpt-accent-contrast) !important;
+}

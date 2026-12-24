@@ -117,6 +117,9 @@ export interface OutboundItem {
   logisticName?: string;
   logisticSlaDays?: number;
   resiNumber?: string;
+  /** Waktu mulai picking/packing dari jam server; tidak hilang setelah selesai. */
+  pickStartAt?: string;
+  packStartAt?: string;
   /** Tanggal diterima customer, YYYY-MM-DD (WIB). */
   deliveredDate?: string;
   deliveredTo?: string;

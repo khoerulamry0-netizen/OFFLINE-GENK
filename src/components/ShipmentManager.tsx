@@ -12,7 +12,7 @@ import ModalFrame from './ModalFrame';
 
 const field = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm font-normal text-slate-900';
 const button = 'flex items-center gap-1 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50';
-const primary = button + ' bg-slate-900 text-white';
+const primary = button + ' wms-solid';
 const slaBadge: Record<Exclude<SlaResult, ''>, string> = {
   ON_TIME: 'border-emerald-300 bg-emerald-50 text-emerald-800', RUNNING: 'border-sky-300 bg-sky-50 text-sky-800',
   LATE: 'border-red-300 bg-red-50 text-red-800', OVERDUE: 'border-red-300 bg-red-50 text-red-800',

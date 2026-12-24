@@ -122,6 +122,7 @@ const BranchTransfers = React.lazy(() => import('./components/BranchTransfers'))
 const StockOutManager = React.lazy(() => import('./components/StockOutManager'));
 const DistributorMaster = React.lazy(() => import('./components/DistributorMaster'));
 const ShipmentManager = React.lazy(() => import('./components/ShipmentManager'));
+const SlaDashboard = React.lazy(() => import('./components/SlaDashboard'));
 const LogisticMaster = React.lazy(() => import('./components/LogisticMaster'));
 const StockOpnameScan = React.lazy(() => import('./components/StockOpnameScan'));
 
@@ -3281,6 +3282,12 @@ export default function App() {
           {activeTab === 'distributors' && ['Administrator', 'Admin', 'Finance'].includes(currentUser?.role || '') && (
             <motion.div key="distributors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
               <DistributorMaster currentUser={currentUser} orderHistory={orderHistory} />
+            </motion.div>
+          )}
+
+          {activeTab === 'sla-dashboard' && (currentUser?.role === 'Administrator' || currentUser?.role === 'Admin') && (
+            <motion.div key="sla-dashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
+              <SlaDashboard key={getActiveBranch()} orderHistory={orderHistory} currentUser={currentUser} />
             </motion.div>
           )}
 

@@ -35,7 +35,7 @@ export default function LogisticMaster() {
           <h2 className="flex items-center gap-2 text-lg font-bold"><Truck className="h-5 w-5" /> Master Logistik</h2>
           <p className="text-xs text-slate-500">Daftar ekspedisi dan target SLA pengirimannya. Berlaku untuk semua cabang. Perubahan SLA hanya berlaku untuk order baru.</p>
         </div>
-        <button type="button" onClick={() => open()} className="flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Tambah Logistik</button>
+        <button type="button" onClick={() => open()} className="flex items-center gap-1 rounded-lg wms-solid px-3 py-2 text-sm font-semibold"><Plus className="h-4 w-4" /> Tambah Logistik</button>
       </header>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">Data gagal dimuat: {error}</p>}
       <div className="overflow-x-auto">
@@ -67,7 +67,7 @@ export default function LogisticMaster() {
             {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" data-modal-close onClick={() => setForm(null)} disabled={busy} className="rounded-lg border px-4 py-2 text-sm font-semibold">Batal</button>
-              <button type="submit" disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Menyimpan…' : 'Simpan'}</button>
+              <button type="submit" disabled={busy} className="rounded-lg wms-solid px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy ? 'Menyimpan…' : 'Simpan'}</button>
             </div>
           </form>
         </ModalFrame>

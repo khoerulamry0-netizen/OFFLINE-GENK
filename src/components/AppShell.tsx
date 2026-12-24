@@ -40,6 +40,7 @@ export default function AppShell({theme,onToggleTheme,children,activeTab,onNavig
      group: t('nav.summary'),
      items: [
        { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, roles: [...management, 'Viewer'] },
+       { id: 'sla-dashboard', label: 'SLA & Produktivitas', icon: LineChart, roles: management },
        { id: 'analytics', label: t('nav.analytics'), icon: LineChart, roles: [...management, 'Viewer'] }
      ]
    },

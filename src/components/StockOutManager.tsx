@@ -116,8 +116,8 @@ export default function StockOutManager({ stock, orderHistory, currentUser, onSu
           <p className="text-xs text-slate-500">Keluarkan stok Urban, Damage, Karantina, atau Expired tanpa order penjualan. Stok langsung berkurang, tercatat di Riwayat, dan bisa dicetak Berita Acara.</p>
         </div>
         <div className="flex gap-2 text-sm">
-          <button type="button" onClick={() => setView('create')} className={`rounded-lg border px-3 py-1.5 font-semibold ${view === 'create' ? 'bg-slate-900 text-white' : ''}`}>Buat Pengeluaran</button>
-          <button type="button" onClick={() => setView('history')} className={`rounded-lg border px-3 py-1.5 font-semibold ${view === 'history' ? 'bg-slate-900 text-white' : ''}`}>Riwayat Dokumen ({documents.length})</button>
+          <button type="button" onClick={() => setView('create')} className={`rounded-lg border px-3 py-1.5 font-semibold ${view === 'create' ? 'wms-solid' : ''}`}>Buat Pengeluaran</button>
+          <button type="button" onClick={() => setView('history')} className={`rounded-lg border px-3 py-1.5 font-semibold ${view === 'history' ? 'wms-solid' : ''}`}>Riwayat Dokumen ({documents.length})</button>
         </div>
       </header>
 
