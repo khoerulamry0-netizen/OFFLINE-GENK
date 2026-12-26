@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
-import { filterTransfers, transferExportSheets, transferTotals, wibTime } from '../src/utils/branchTransferHistory.ts';
+import { filterTransfers, TRANSFER_EXPORT_SHEETS, transferExportSheets, transferTotals, wibTime } from '../src/utils/branchTransferHistory.ts';
 
 const item = (skuId, qty) => ({ stock_id: skuId, qty, stock: { skuId, skuName: 'Nama ' + skuId, expiredDate: '15/06/2029', location: 'E9-01-01', productionCode: '0ZF19', brand: 'O.TWO.O' } });
 const event = (status, at, notes = '') => ({ status, at, name: 'Dwi', notes });
@@ -35,6 +35,7 @@ test('good, damaged and missing are blank until the receipt is confirmed', () =>
 test('the Excel export has summary, item and status sheets with matching totals', () => {
   const sheets = transferExportSheets(filterTransfers(all, 'CENTER', { direction: 'ALL', status: '', search: '' }), 'CENTER', new Map([['CENTER', 'OFFLINE GENK'], ['ONL', 'ONL']]));
   assert.deepEqual(sheets.map(s => [s.name, s.rows.length]), [['Ringkasan', 3], ['Rincian Barang', 5], ['Riwayat Status', 7]]);
+  assert.deepEqual(sheets.map(s => s.name), [...TRANSFER_EXPORT_SHEETS]);
   const [bb, aa, first] = sheets[0].rows;
   assert.deepEqual([first['No Transfer'], first['Arah'], first['Cabang Asal'], first['Cabang Tujuan'], first['Jumlah SKU'], first['Qty Transfer'], first['Qty Kurang'], first['Diterima']],
     ['TC-1D73B70F', 'Keluar', 'CENTER - OFFLINE GENK', 'ONL', 2, 35, 1, '15/12/2026 01:30']);

@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { getActiveBranch, supabase } from '../supabase';
 import { readAllRows } from '../utils/readAllRows';
 import {
-  filterTransfers, TRANSFER_STATUS_LABELS, transferExportSheets, transferNumber, transferTotals, wibTime,
+  filterTransfers, TRANSFER_EXPORT_SHEETS, TRANSFER_STATUS_LABELS, transferExportSheets, transferNumber, transferTotals, wibTime,
   type TransferDirection, type TransferRecord,
 } from '../utils/branchTransferHistory';
 
@@ -25,6 +25,8 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
   const [error, setError] = useState('');
   const [open, setOpen] = useState('');
   const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [sheets, setSheets] = useState<string[]>([...TRANSFER_EXPORT_SHEETS]);
   const turn = useRef(0);
 
   const load = async () => {
@@ -53,6 +55,7 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
     void load();
     return () => { turn.current++; };
   }, [branch, from, to]);
+  useEffect(() => { setPicked(new Set()); }, [branch, from, to]);
   useEffect(() => { setPage(0); setOpen(''); }, [branch, from, to, direction, status, search]);
 
   const shown = useMemo(() => filterTransfers(list, branch, { direction, status, search }), [list, branch, direction, status, search]);
@@ -62,9 +65,20 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
   }, { sent: 0, good: 0, damaged: 0, missing: 0 }), [shown]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
 
+  // Ticks survive a change of search or filter, so transfers can be collected across several searches.
+  const chosen = useMemo(() => filterTransfers(list, branch, { direction: 'ALL', status: '', search: '' }).filter(t => picked.has(t.id)), [list, branch, picked]);
+  const shownPicked = shown.filter(t => picked.has(t.id)).length;
+  const toExport = chosen.length ? chosen : shown;
+  const tick = (ids: string[], on: boolean) => setPicked(old => {
+    const next = new Set(old);
+    for (const id of ids) { if (on) next.add(id); else next.delete(id); }
+    return next;
+  });
+
   const exportExcel = () => {
     const book = XLSX.utils.book_new();
-    for (const { name, rows } of transferExportSheets(shown, branch, new Map(directory.map(b => [b.id, b.name])))) {
+    for (const { name, rows } of transferExportSheets(toExport, branch, new Map(directory.map(b => [b.id, b.name])))) {
+      if (!sheets.includes(name)) continue;
       const sheet = XLSX.utils.json_to_sheet(rows);
       sheet['!cols'] = Object.keys(rows[0] || {}).map(key => ({
         wch: Math.min(45, Math.max(key.length, ...rows.slice(0, 200).map(r => String(r[key]).length)) + 2),
@@ -97,9 +111,23 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
           <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="No transfer, SKU, cabang, catatan" className={field + ' block w-full'} />
         </label>
         <button type="button" onClick={() => void load()} disabled={loading} className={button}>Muat ulang</button>
-        <button type="button" onClick={exportExcel} disabled={loading || !shown.length} className={button + ' wms-solid'}>
-          <Download className="w-4 h-4" />Export Excel
+        <button type="button" onClick={exportExcel} disabled={loading || !toExport.length || !sheets.length} className={button + ' wms-solid'}>
+          <Download className="w-4 h-4" />Export Excel {chosen.length ? `(${chosen.length} dipilih)` : '(semua)'}
         </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <legend className="float-left mr-4 font-bold">Isi file Excel:</legend>
+          {TRANSFER_EXPORT_SHEETS.map(name => (
+            <label key={name} className="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" className="w-4 h-4" checked={sheets.includes(name)} onChange={e => setSheets(old => (e.target.checked ? [...old, name] : old.filter(x => x !== name)))} />{name}
+            </label>
+          ))}
+        </fieldset>
+        {!sheets.length && <span role="alert" className="text-rose-400">Centang minimal satu isi file.</span>}
+        {chosen.length > 0
+          ? <span>{chosen.length} transfer dipilih{chosen.length > shownPicked ? `, ${chosen.length - shownPicked} di luar filter saat ini` : ''}. <button type="button" onClick={() => setPicked(new Set())} className="underline font-bold">Kosongkan pilihan</button></span>
+          : <span className="text-slate-400">Centang transfer yang mau diexport. Tanpa centang, semua hasil filter ikut.</span>}
       </div>
       {error && <p role="alert" className="text-rose-400 border rounded-lg p-3">{error}</p>}
       {!error && (
@@ -109,7 +137,11 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
       )}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead><tr>{['No Transfer / Dibuat', 'Rute', 'Status', 'SKU', 'Transfer', 'Baik', 'Rusak', 'Kurang', 'Dikirim', 'Diterima', ''].map((h, i) => <th key={i} className="p-2 whitespace-nowrap">{h}</th>)}</tr></thead>
+          <thead><tr>
+            <th className="p-2 w-8"><input type="checkbox" className="w-4 h-4" aria-label="Pilih semua hasil filter" disabled={!shown.length}
+              checked={shown.length > 0 && shownPicked === shown.length} ref={el => { if (el) el.indeterminate = shownPicked > 0 && shownPicked < shown.length; }}
+              onChange={e => tick(shown.map(t => t.id), e.target.checked)} /></th>
+            {['No Transfer / Dibuat', 'Rute', 'Status', 'SKU', 'Transfer', 'Baik', 'Rusak', 'Kurang', 'Dikirim', 'Diterima', ''].map((h, i) => <th key={i} className="p-2 whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody>
             {shown.slice(page * PAGE, (page + 1) * PAGE).map(t => {
               const x = transferTotals(t);
@@ -117,6 +149,7 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
               return (
                 <React.Fragment key={t.id}>
                   <tr className="border-t border-slate-800">
+                    <td className="p-2"><input type="checkbox" className="w-4 h-4" aria-label={`Pilih ${transferNumber(t)}`} checked={picked.has(t.id)} onChange={e => tick([t.id], e.target.checked)} /></td>
                     <td className="p-2 whitespace-nowrap font-bold">{transferNumber(t)}<div className="text-xs font-normal text-slate-400">{wibTime(t.created_at)}</div></td>
                     <td className="p-2 whitespace-nowrap">{t.source_branch} → {t.destination_branch}<div className="text-xs text-slate-400">{t.source_branch === branch ? 'Keluar' : 'Masuk'}</div></td>
                     <td className="p-2 font-bold">{TRANSFER_STATUS_LABELS[t.status] || t.status}</td>
@@ -128,7 +161,7 @@ export default function BranchTransferHistory({ directory }: { directory: Array<
                     <td className="p-2"><button type="button" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? '' : t.id)} className={button}>{open === t.id ? 'Tutup' : 'Rincian'}</button></td>
                   </tr>
                   {open === t.id && (
-                    <tr><td colSpan={11} className="p-3 bg-slate-800 space-y-3">
+                    <tr><td colSpan={12} className="p-3 bg-slate-800 space-y-3">
                       <p>Catatan: {t.notes || '—'}{t.receipt_notes ? ` · Catatan penerimaan: ${t.receipt_notes}` : ''}</p>
                       <table className="w-full text-xs">
                         <thead><tr>{['SKU', 'Nama Barang', 'ED', 'Kode Produksi', 'Lokasi Asal', 'Transfer', 'Baik', 'Rusak', 'Kurang', 'Lokasi Tujuan'].map(h => <th key={h} className="p-1.5">{h}</th>)}</tr></thead>

@@ -49,6 +49,8 @@ export function filterTransfers(list: TransferRecord[], branch: string, filter: 
   }).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
 }
 
+export const TRANSFER_EXPORT_SHEETS = ['Ringkasan', 'Rincian Barang', 'Riwayat Status'] as const;
+
 /** The three sheets of the Excel export. */
 export function transferExportSheets(list: TransferRecord[], branch: string, names: Map<string, string>) {
   const place = (id: string) => (names.get(id) && names.get(id) !== id ? `${id} - ${names.get(id)}` : id);
