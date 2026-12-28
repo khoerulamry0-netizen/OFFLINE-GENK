@@ -7,6 +7,7 @@ import {prepareSortingUpdates,type SortingTask} from './utils/orderSorting';
 import { scanServerUnavailable, serverScanValidationAvailable } from './utils/packingValidation';
 import {prepareOrderSessionUpdates,type OrderSessionData,type OrderSessionResult} from './utils/orderSession';
 import {getStockStatus,updateMovementSales} from './utils/calculations';
+import { isLocationOnlyChange, planRelocation } from './utils/stockRelocation';
 import AppShell from './components/AppShell';
 import {prepareOutboundCreation,prepareOrderEdits} from './utils/outboundTransactions';
 import {prepareOrderCompletion,type OrderCompletion} from './utils/orderCompletion';
@@ -1878,9 +1879,9 @@ export default function App() {
       if (activeOrdersForBatch.length > 0) {
         const orderRefs = Array.from(new Set(activeOrdersForBatch.map(o => o.referenceNumber).filter(Boolean)));
         const refSummary = `${orderRefs.slice(0, 5).join(', ')}${orderRefs.length > 5 ? ', ...' : ''}`;
-        if (id !== sourceCanonicalId) {
+        if (id !== sourceCanonicalId && !isLocationOnlyChange(source, { skuId, expiredDate, location, warehouseId: wh, productionCode })) {
           throw new Error(
-            `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, Lokasi, atau Gudang karena stok ini sedang terikat pada ${orderRefs.length || activeOrdersForBatch.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
+            `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, atau Gudang karena stok ini sedang terikat pada ${orderRefs.length || activeOrdersForBatch.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
           );
         }
         const lockedUnpickedQty = activeOrdersForBatch
@@ -1893,6 +1894,11 @@ export default function App() {
         }
       }
       const target = stock.find(s => s.id !== source.id && getCanonicalStockId(s.skuId,s.expiredDate,s.location,s.warehouseId || 'WH-CENTRAL',s.productionCode) === id);
+      // The rack may change while orders are running: unpicked lines follow the stock in the same commit.
+      const relocation = id !== sourceCanonicalId && activeOrdersForBatch.length > 0
+        ? planRelocation(orderHistoryRef.current, source, { skuId, expiredDate, location, warehouseId: wh, productionCode, status: target?.status })
+        : null;
+      if (relocation?.beingPicked.length && !window.confirm(`Order ${relocation.beingPicked.join(', ')} sedang dipicking. Jika lokasi dipindah sekarang, picker harus membuka ulang order itu dan mengambil dari ${location}.\n\nTetap pindahkan?`)) return false;
       const catalogMatch = catalogRef.current.find(c => normalizeSkuKey(c.skuId) === skuId);
       const userEditedName = String(newItem.skuName || '').trim();
       const userExplicitlyChangedName = userEditedName !== String(oldItem.skuName || '').trim();
@@ -1902,7 +1908,7 @@ export default function App() {
 
       const qty = newItem.qty + (target?.qty || 0);
       const sourceIds = [...new Set([
-        ...(source.__wms_source_ids?.length ? source.__wms_source_ids : [source.id]),
+        ...(relocation?.keepOldRow ? [] : source.__wms_source_ids?.length ? source.__wms_source_ids : [source.id]),
         ...(target ? (target.__wms_source_ids?.length ? target.__wms_source_ids : [target.id]) : [])
       ])];
       const sourceRevisions = {
@@ -1911,10 +1917,12 @@ export default function App() {
       };
       const updated = {...newItem, skuName: resolvedSkuName, __wms_revision: id===source.id ? source.__wms_revision : target?.__wms_revision, __wms_revision_document_id: id===source.id ? source.__wms_revision_document_id : target?.__wms_revision_document_id, __wms_source_ids: sourceIds, __wms_source_revisions: sourceRevisions, id, skuId, location, expiredDate, productionCode: productionCode || undefined, warehouseId:wh, qty, ...calculatePackQuantities(qty,newItem.qtyCtnSize,newItem.qtyInnerSize),status:getExpiredStatus(expiredDate)};
       const batch = writeBatch(db);
-      if (source.id !== id) batch.delete(doc(db,'stock',source.id));
+      if (relocation?.keepOldRow) batch.set(doc(db,'stock',source.id),sanitizeStockDocForSupabase({...source,qty:0,...calculatePackQuantities(0,source.qtyCtnSize,source.qtyInnerSize)}));
+      else if (source.id !== id) batch.delete(doc(db,'stock',source.id));
+      for (const order of relocation?.moved || []) batch.set({...doc(db,'orders',order.id),expectedRevision:(order as any).__wms_revision??null},order);
       if (target && target.id !== id) batch.delete(doc(db,'stock',target.id));
       batch.set(doc(db,'stock',id),sanitizeStockDocForSupabase(updated));
-      batch.set(doc(db,'logs','log_edit_'+crypto.randomUUID()),{timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId,skuName:resolvedSkuName,qty:Math.abs(newItem.qty-source.qty),locationFrom:source.location,locationTo:location,warehouseId:wh,expiredDate,...(productionCode?{productionCode}:{}),description:'Edit stok: '+source.qty+' -> '+newItem.qty+(normalizeProductionCode(source.productionCode)!==productionCode?' · Kode Produksi: '+(normalizeProductionCode(source.productionCode)||'-')+' -> '+(productionCode||'-'):''),user:currentUser?.fullName || 'Admin'});
+      batch.set(doc(db,'logs','log_edit_'+crypto.randomUUID()),{timestamp:new Date().toISOString(),type:'ADJUSTMENT',skuId,skuName:resolvedSkuName,qty:Math.abs(newItem.qty-source.qty),locationFrom:source.location,locationTo:location,warehouseId:wh,expiredDate,...(productionCode?{productionCode}:{}),description:'Edit stok: '+source.qty+' -> '+newItem.qty+(relocation?.moved.length?' · Lokasi ikut diubah di order '+[...new Set(relocation.moved.map(o=>o.referenceNumber))].join(', '):'')+(normalizeProductionCode(source.productionCode)!==productionCode?' · Kode Produksi: '+(normalizeProductionCode(source.productionCode)||'-')+' -> '+(productionCode||'-'):''),user:currentUser?.fullName || 'Admin'});
 
       let nextCatalogAfterEdit: CatalogItem[] | null = null;
       if (!isPlaceholderSkuName(skuId, resolvedSkuName)) {

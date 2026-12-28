@@ -1,4 +1,5 @@
 import {inventoryFocusOptions,getInventoryFocusOptions,matchesInventoryFocus} from '../utils/dashboardView';
+import { isLocationOnlyChange } from '../utils/stockRelocation';
 import InventoryStockTable from './InventoryStockTable';
 import {getInventorySkuTotals,groupStockBySku,inventoryDateLabel,inventoryStatus,inventoryMovementLabel} from '../utils/inventoryView';
 import StockPurge from './StockPurge';
@@ -1002,9 +1003,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
     const oldCanonicalId = getCanonicalStockId(editingItem.skuId, editingItem.expiredDate, editingItem.location, oldWh, editingItem.productionCode);
     if (editingItemActiveOrders.hasActiveOrders) {
       const refSummary = `${editingItemActiveOrders.refs.slice(0, 5).join(', ')}${editingItemActiveOrders.refs.length > 5 ? ', ...' : ''}`;
-      if (newCanonicalId !== oldCanonicalId) {
+      if (newCanonicalId !== oldCanonicalId && !isLocationOnlyChange(editingItem, { skuId: cleanSku, expiredDate: normalizedEd, location: cleanLoc, warehouseId: formWarehouseId, productionCode: cleanPc })) {
         alert(
-          `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, Lokasi, atau Gudang karena stok ini sedang terikat pada ${editingItemActiveOrders.refs.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
+          `Tidak dapat mengubah Tanggal Kedaluwarsa, Kode Produksi, atau Gudang karena stok ini sedang terikat pada ${editingItemActiveOrders.refs.length} order berjalan (${refSummary}). Selesaikan atau batalkan order tersebut terlebih dahulu.`
         );
         return;
       }
@@ -2029,7 +2030,7 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                   </div>
                   <p className="text-slate-300 leading-relaxed">
                     Baris stok ini sedang terikat pada <strong>{editingItemActiveOrders.refs.length} order aktif</strong> ({editingItemActiveOrders.refs.slice(0, 5).join(', ')}{editingItemActiveOrders.refs.length > 5 ? ', ...' : ''}).
-                    Kolom <strong>Kedaluwarsa</strong>, <strong>Lokasi</strong>, dan <strong>Gudang</strong> dikunci hingga order selesai atau dibatalkan.
+                    <strong>Lokasi</strong> boleh diubah: order yang belum dipicking otomatis ikut ke lokasi baru, order yang sudah dipicking tidak berubah. <strong>Kedaluwarsa</strong>, <strong>Kode Produksi</strong>, dan <strong>Gudang</strong> dikunci hingga order selesai atau dibatalkan.
                   </p>
                   <div className="flex flex-wrap gap-2 pt-0.5 text-[11px] font-mono">
                     {editingItemActiveOrders.lockedUnpickedQty > 0 && (
@@ -2162,9 +2163,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                 <div className="flex flex-col">
                   <div className="flex justify-between items-center mb-1">
                     <label className="block text-xs font-bold text-slate-400 uppercase">
-                      Lokasi {editingItemActiveOrders.hasActiveOrders && <span className="text-amber-400">(Terkunci)</span>}
+                      Lokasi
                     </label>
-                    {locationsList.length > 0 && !editingItemActiveOrders.hasActiveOrders && (
+                    {locationsList.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setIsManualLocation(!isManualLocation)}
@@ -2177,14 +2178,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                   {!isManualLocation && locationsList.length > 0 ? (
                     <select
                       required
-                      disabled={editingItemActiveOrders.hasActiveOrders}
                       value={formLocation}
                       onChange={(e) => setFormLocation(e.target.value)}
-                      className={`w-full px-3 py-2 text-sm border rounded-lg outline-none transition-all font-mono ${
-                        editingItemActiveOrders.hasActiveOrders
-                          ? 'bg-slate-950/60 border-slate-850 text-slate-500 cursor-not-allowed'
-                          : 'bg-[#161B25] border-slate-800 text-slate-100 focus:ring-2 focus:ring-emerald-500 cursor-pointer'
-                      }`}
+                      className="w-full px-3 py-2 text-sm border rounded-lg outline-none transition-all font-mono bg-[#161B25] border-slate-800 text-slate-100 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                     >
                       <option value="" disabled>-- Pilih Lokasi --</option>
                       {locationsList.map((loc) => (
@@ -2197,14 +2193,9 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                     <input
                       type="text"
                       required
-                      disabled={editingItemActiveOrders.hasActiveOrders}
                       value={formLocation}
                       onChange={(e) => setFormLocation(e.target.value.toUpperCase())}
-                      className={`w-full px-3 py-2 text-sm border rounded-lg outline-none transition-all font-mono ${
-                        editingItemActiveOrders.hasActiveOrders
-                          ? 'bg-slate-950/60 border-slate-850 text-slate-500 cursor-not-allowed'
-                          : 'bg-[#161B25] border-slate-800 text-slate-100 focus:ring-2 focus:ring-emerald-500'
-                      }`}
+                      className="w-full px-3 py-2 text-sm border rounded-lg outline-none transition-all font-mono bg-[#161B25] border-slate-800 text-slate-100 focus:ring-2 focus:ring-emerald-500"
                     />
                   )}
                 </div>
