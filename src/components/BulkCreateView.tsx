@@ -29,6 +29,8 @@ export interface BulkCreateViewProps {
   customerName: string;
   customerNameSuggestions: string[];
   distributor?: Distributor;
+  /** Distributor whose Hold/Terminate status applies; also found when the name has extra words. */
+  payer?: Distributor;
   logisticId: string;
   logistics: Logistic[];
   setLogisticId: (id: string) => void;
@@ -99,6 +101,7 @@ export default function BulkCreateView({
   customerName,
   customerNameSuggestions,
   distributor,
+  payer,
   logisticId,
   logistics,
   setLogisticId,
@@ -301,15 +304,15 @@ export default function BulkCreateView({
                     />
                   </div>
     
-                  {distributor && distributor.payment_status !== 'KIRIM' && (
-                    <p role="alert" className={`rounded-lg border px-3 py-2 text-xs font-semibold ${distributor.payment_status === 'TERMINATE' ? 'border-red-500/40 bg-red-500/10 text-red-400' : 'border-amber-500/40 bg-amber-500/10 text-amber-400'}`}>
-                      {distributor.payment_status === 'TERMINATE'
-                        ? `${distributor.name} berstatus Terminate. Order baru tidak bisa dibuat.`
-                        : `${distributor.name} berstatus Hold. Order boleh dibuat, tetapi belum bisa dipicking sampai Finance mengubahnya ke Kirim.`}
-                      {distributor.status_reason && ` Alasan: ${distributor.status_reason}`}
+                  {payer && payer.payment_status !== 'KIRIM' && (
+                    <p role="alert" className={`rounded-lg border px-3 py-2 text-xs font-semibold ${payer.payment_status === 'TERMINATE' ? 'border-red-500/40 bg-red-500/10 text-red-400' : 'border-amber-500/40 bg-amber-500/10 text-amber-400'}`}>
+                      {payer.payment_status === 'TERMINATE'
+                        ? `${payer.name} berstatus Terminate. Order baru tidak bisa dibuat.`
+                        : `${payer.name} berstatus Hold. Order boleh dibuat, tetapi belum bisa dipicking sampai Finance mengubahnya ke Kirim.`}
+                      {payer.status_reason && ` Alasan: ${payer.status_reason}`}
                     </p>
                   )}
-                  {!distributor && customerName.trim() && <p className="text-[10px] text-slate-400">Customer ini belum terdaftar di Master Distributor, jadi status pembayaran tidak diperiksa.</p>}
+                  {!distributor && !payer && customerName.trim() && <p className="text-[10px] text-slate-400">Customer ini belum terdaftar di Master Distributor, jadi status pembayaran tidak diperiksa.</p>}
                   <div>
                     <label htmlFor="bulk-outbound-logistic" className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Logistik</label>
                     <select

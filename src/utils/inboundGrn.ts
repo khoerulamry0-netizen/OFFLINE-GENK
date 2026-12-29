@@ -1,3 +1,4 @@
+import { jakartaDate } from './jakartaDate';
 import * as XLSX from 'xlsx';
 import type { CatalogItem, InboundReceiptItem } from '../types';
 import { getGrnLetterhead, grnLetterheadDetailLines } from './grnLetterhead';
@@ -141,7 +142,7 @@ export function generateGrnNumber(
 ): string {
   const cleanIso = /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
     ? dateIso
-    : new Date().toISOString().slice(0, 10);
+    : jakartaDate();
   const [yyyy, mm, dd] = cleanIso.split('-');
   const custCode = customerCodeForGrnNo(customerName);
   const cleanWh = (warehouseCode || 'WH-TGR').toUpperCase().replace(/[^A-Z0-9-]+/g, '') || 'WH-TGR';
@@ -332,7 +333,7 @@ export function buildGrnDocumentsFromHistory(items: InboundReceiptItem[]): GrnDo
       key,
       header: {
         grnNo: first.grnNo || `GRN-${first.poNumber}`,
-        grnDate: first.grnDate || first.receivedDate || new Date().toISOString().slice(0, 10),
+        grnDate: first.grnDate || first.receivedDate || jakartaDate(),
         customerName: first.customerName || normalizeCustomerShortLabel(first.supplierName),
         supplierName: first.supplierName || '-',
         dnNumber: first.poNumber,
@@ -669,7 +670,7 @@ export function buildInboundHistoryExportFilename(
   if (start && end) return `Laporan_Inbound_GRN_${start}_sd_${end}.xlsx`;
   if (start) return `Laporan_Inbound_GRN_mulai_${start}.xlsx`;
   if (end) return `Laporan_Inbound_GRN_sampai_${end}.xlsx`;
-  const today = fallbackDateIso || new Date().toISOString().slice(0, 10);
+  const today = fallbackDateIso || jakartaDate();
   return `Laporan_Inbound_GRN_WMS_${today}.xlsx`;
 }
 

@@ -70,7 +70,7 @@ export default function BranchTransfers({currentUser,onClose,embedded=false,orde
  {view==='history'&&<BranchTransferHistory directory={directory}/>}
  {/* Hidden, not removed: a half-filled transfer form survives a look at the history. */}
  <div hidden={view==='history'} className="space-y-4">
- <p className="rounded-xl bg-slate-800 p-3 text-sm">Stok asal berkurang saat dikirim. Stok tujuan bertambah saat penerimaan dikonfirmasi. Barang rusak dan kurang dicatat terpisah.</p>
+ <p className="rounded-xl bg-slate-800 p-3 text-sm">Stok asal berkurang saat dikirim. Stok tujuan bertambah saat penerimaan dikonfirmasi. Barang rusak masuk lokasi KARANTINA cabang tujuan; barang kurang dicatat sebagai selisih.</p>
  {error&&<p role="alert" className="text-rose-400 border rounded-lg p-3 whitespace-pre-line">{error}</p>}{notice&&<p role="status" className="text-emerald-400 border rounded-lg p-3">{notice}</p>}
  <div className="flex flex-wrap gap-2"><button onClick={()=>void load()} disabled={busy} className={button}>Muat ulang</button>{canOperate&&<button onClick={()=>{setCreateOpen(!createOpen);setError('')}} disabled={busy} className={button+' bg-emerald-500'}>{createOpen?'Tutup form transfer':'Buat transfer cabang'}</button>}{canOperate&&createOpen&&renderOrderForm&&<button onClick={()=>setLegacyForm(!legacyForm)} disabled={busy} className={button}>{legacyForm?'Pakai form Input Order':'Form manual (stok rusak/tahan, kirim langsung)'}</button>}</div>
  {createOpen&&renderOrderForm&&!legacyForm&&<div className="rounded-xl border border-slate-700 p-2">{renderOrderForm(createFromOrderForm,directory.filter(b=>b.id!==branch))}</div>}

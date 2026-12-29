@@ -1,5 +1,5 @@
 import { useMasterPartners } from '../hooks/useMasterPartners';
-import { findDistributor } from '../utils/masterPartners';
+import { findDistributor, findPaymentDistributor } from '../utils/masterPartners';
 import {initialOutboundMode,isOrderRowPicked,type OutboundMode} from '../utils/dashboardView';
 import {startConfirmedOrderSession} from '../utils/confirmedOrderSession';
 import { scanServerUnavailable } from '../utils/packingValidation';
@@ -276,6 +276,7 @@ export default function BulkOutbound({
 
   const { distributors, logistics } = useMasterPartners();
   const distributor = useMemo(() => branchTransferMode ? undefined : findDistributor(customerName, distributors), [branchTransferMode, customerName, distributors]);
+  const payer = useMemo(() => branchTransferMode ? undefined : findPaymentDistributor(customerName, distributors), [branchTransferMode, customerName, distributors]);
   // null = ikuti logistik default distributor.
   const [logisticChoice, setLogisticChoice] = useState<string | null>(null);
   const defaultLogisticId = logistics.find(l => l.id === distributor?.logistic_id && l.is_active)?.id || '';
@@ -1760,12 +1761,12 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       return;
     }
 
-    if (distributor?.payment_status === 'TERMINATE') {
-      setBulkProcessError(`${distributor.name} berstatus Terminate (kontrak berakhir). Order baru tidak bisa dibuat.`);
+    if (payer?.payment_status === 'TERMINATE') {
+      setBulkProcessError(`${payer.name} berstatus Terminate (kontrak berakhir). Order baru tidak bisa dibuat.`);
       return;
     }
-    if (distributor?.payment_status === 'HOLD' && !effectiveRequirePacking) {
-      setBulkProcessError(`${distributor.name} berstatus Hold. Buat order sebagai draft; stok belum boleh keluar sampai Finance mengubahnya ke Kirim.`);
+    if (payer?.payment_status === 'HOLD' && !effectiveRequirePacking) {
+      setBulkProcessError(`${payer.name} berstatus Hold. Buat order sebagai draft; stok belum boleh keluar sampai Finance mengubahnya ke Kirim.`);
       return;
     }
 
@@ -1956,6 +1957,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           customerName={customerName}
           customerNameSuggestions={customerNameSuggestions}
           distributor={distributor}
+          payer={payer}
           logisticId={logisticId}
           logistics={logistics}
           setLogisticId={setLogisticChoice}

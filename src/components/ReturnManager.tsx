@@ -1,3 +1,4 @@
+import { jakartaDate } from '../utils/jakartaDate';
 import React, { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { normalizeDateToDmy, normalizeProductionCode } from '../utils/calculations';
@@ -154,7 +155,7 @@ export default function ReturnManager({
     }
 
     const customer = customerInput.trim() || 'Umum / Customer Retur';
-    const batch = batchNumberInput.trim() || `BATCH-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+    const batch = batchNumberInput.trim() || `BATCH-${jakartaDate().replace(/-/g, '')}`;
     const finalReason = reasonInput === 'Lainnya' ? (customReason.trim() || 'Lainnya') : reasonInput;
 
     const skuName = selectedSku ? selectedSku.skuName : (stock.find(s => s.skuId.toUpperCase() === skuId)?.skuName || `SKU ${skuId}`);
@@ -164,7 +165,7 @@ export default function ReturnManager({
     const branchId = getActiveBranch() || 'CENTER';
     const now = new Date();
     const caseId = `ret_${now.getTime()}_${Math.floor(Math.random() * 1000)}`;
-    const returnNumber = `RET-${branchId}-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${String(now.getTime()).slice(-6)}`;
+    const returnNumber = `RET-${branchId}-${jakartaDate(now).replace(/-/g, '')}-${String(now.getTime()).slice(-6)}`;
 
     const newReturnRecord: ReturnItem = {
       id: caseId,
@@ -235,7 +236,7 @@ export default function ReturnManager({
 
       const batchNumber = String(
         row['Batch Number'] || row['Batch'] || row['No Batch'] || row['Batch No'] || row['batchNumber'] || row['batch'] || ''
-      ).trim() || `BATCH-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+      ).trim() || `BATCH-${jakartaDate().replace(/-/g, '')}`;
 
       const reason = String(
         row['Alasan'] || row['Alasan Retur'] || row['Keterangan'] || row['reason'] || 'Import Retur Massal'
@@ -461,8 +462,8 @@ export default function ReturnManager({
 
     // Filter Date Range
     if (dateRangeFilter === 'TODAY') {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      list = list.filter(item => item.timestamp.startsWith(todayStr));
+      const todayStr = jakartaDate();
+      list = list.filter(item => jakartaDate(item.timestamp) === todayStr);
     } else if (dateRangeFilter === 'WEEK') {
       const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       list = list.filter(item => item.timestamp >= weekAgo);
@@ -549,7 +550,7 @@ export default function ReturnManager({
       return;
     }
 
-    const timestampStr = new Date().toISOString().slice(0, 10);
+    const timestampStr = jakartaDate();
     const isSingleCustomer = selectedCustomerFilter !== 'ALL';
 
     // SHEET 1: RINGKASAN PER CUSTOMER

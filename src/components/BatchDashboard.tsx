@@ -1,3 +1,4 @@
+import { jakartaDate } from '../utils/jakartaDate';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ClipboardCheck, 
@@ -158,7 +159,7 @@ export default function BatchDashboard({
   // Filtered Orders List
   const filteredBatches = useMemo(() => {
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = jakartaDate(now);
 
     return batches.filter(batch => {
       const ordNum = batch.orderNumber || batch.batchNumber || '';
@@ -219,7 +220,7 @@ export default function BatchDashboard({
       if (dateRangeFilter !== 'ALL' && batch.createdAt) {
         const bDate = new Date(batch.createdAt);
         if (dateRangeFilter === 'TODAY') {
-          if (batch.createdAt.slice(0, 10) !== todayStr) return false;
+          if (jakartaDate(batch.createdAt) !== todayStr) return false;
         } else if (dateRangeFilter === 'WEEK') {
           const sevenDaysAgo = new Date();
           sevenDaysAgo.setDate(now.getDate() - 7);

@@ -9,7 +9,7 @@ test('TKS import line never has an empty cell before the production code (parser
   const line = src.split('\n').find(l => l.includes('lines.push(`TKS\\t'));
   assert.ok(line, 'TKS line builder found');
   assert.match(line, /cleanName\.replace\(\/\\t\/g, ' '\) \|\| '-'/, 'empty item name must be written as "-"');
-  assert.match(line, /\$\{rawLocation \|\| defaultLocation \|\| 'RAK-A01'\}/, 'location must never be empty');
+  assert.match(line, /\$\{rawLocation \|\| EMPTY_CELL\}/, 'location must never be an empty cell');
   assert.match(src, /rowName = parts\[8\] === '-' \? '' : parts\[8\] \|\| '';/, 'parser maps "-" name back to empty');
 });
 

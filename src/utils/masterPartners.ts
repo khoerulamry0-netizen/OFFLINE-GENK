@@ -26,10 +26,26 @@ export function findDistributor(customerName: string | undefined, distributors: 
   return key ? distributors.find(d => normalizeCustomerKey(d.name) === key) : undefined;
 }
 
-/** Why an order may not be picked, or '' when it may. The server enforces the same rule (SQL 12). */
+/**
+ * Distributor whose status decides whether an order may go out. Names with extra words
+ * ("PS 18+1 CV BORNEO ...", "TESTER PT MATAHARI ...") count as the distributor they contain; the longest name wins.
+ */
+export function findPaymentDistributor(customerName: string | undefined, distributors: Distributor[]): Distributor | undefined {
+  const exact = findDistributor(customerName, distributors);
+  if (exact) return exact;
+  const key = ` ${normalizeCustomerKey(customerName)} `;
+  let best: Distributor | undefined, length = 0;
+  for (const d of distributors) {
+    const name = normalizeCustomerKey(d.name);
+    if (name.length > length && key.includes(` ${name} `)) { best = d; length = name.length; }
+  }
+  return best;
+}
+
+/** Why an order may not be picked, or '' when it may. The server enforces the same rule (SQL 12 and 16). */
 export function pickingBlock(order: { customerName?: string; branchTransferId?: string }, distributors: Distributor[]): '' | 'HOLD' | 'TERMINATE' {
   if (order.branchTransferId) return '';
-  const status = findDistributor(order.customerName, distributors)?.payment_status;
+  const status = findPaymentDistributor(order.customerName, distributors)?.payment_status;
   return status === 'HOLD' || status === 'TERMINATE' ? status : '';
 }
 

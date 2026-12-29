@@ -2,6 +2,7 @@ import PeriodArchive from './PeriodArchive';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase, getActiveBranch } from '../supabase';
+import { readAllRows } from '../utils/readAllRows';
 import { 
   Cloud, 
   Download, 
@@ -17,6 +18,9 @@ import {
   Zap,
   ShieldCheck
 } from 'lucide-react';
+
+// Same list as the collection_name check in the database.
+const BACKUP_COLLECTIONS = ['stock', 'logs', 'orders', 'audits', 'catalog', 'returns', 'batches', 'warehouses', 'warehouse_transfers', 'inbound', 'settings', 'stock_out'];
 
 const kinds: Record<string, string> = {
   DAILY: 'Harian (19:00 WIB)',
@@ -174,11 +178,15 @@ export default function BackupRecovery({ onClose }: { onClose: () => void }) {
 
     // 2. Client fallback snapshot directly from wms_documents
     if (!exportData && supabase) {
-      const { data: docs, error: docErr } = await supabase
-        .from('wms_documents')
-        .select('*')
-        .eq('branch_id', branch);
-      if (docErr) throw docErr;
+      // The API returns at most 1000 rows per request: read every page of every collection.
+      const client = supabase;
+      const docs: Record<string, unknown>[] = [];
+      for (const collection of BACKUP_COLLECTIONS) {
+        docs.push(...await readAllRows<Record<string, any>>(
+          () => client.from('wms_documents').select('*').eq('branch_id', branch).eq('collection_name', collection) as any,
+          'document_id'
+        ));
+      }
 
       const { data: branchData } = await supabase
         .from('branches')
@@ -188,7 +196,7 @@ export default function BackupRecovery({ onClose }: { onClose: () => void }) {
 
       const payloadObj = {
         branch: branchData || { id: branch, name: branch },
-        documents: docs || [],
+        documents: docs,
         exported_at: new Date().toISOString(),
         client_version: 'TRUEBLUE_WMS_V1'
       };

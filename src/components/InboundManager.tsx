@@ -19,6 +19,8 @@ import {
   updateDynamicCatalogRegistry,
   normalizeProductionCode,
 } from '../utils/calculations';
+import { EMPTY_CELL, resolveImportExpiry, resolveImportLocation, withImportLocation } from '../utils/inboundImport';
+import { jakartaDate } from '../utils/jakartaDate';
 import { resolvePreferredSkuName } from '../utils/catalogSync';
 import { ensureCentralWarehouse } from '../utils/warehouseRouting';
 import { findSkuId, updateDynamicBarcodeRegistry } from '../data/barcodeMap';
@@ -314,7 +316,7 @@ export default function InboundManager({
   const [activeReceivingPo, setActiveReceivingPo] = useState<string>('');
   const [grnHeader, setGrnHeader] = useState<GrnHeaderMetadata>({
     grnNo: '',
-    grnDate: new Date().toISOString().slice(0, 10),
+    grnDate: jakartaDate(),
     customerName: 'BASKIT',
     supplierName: '',
     dnNumber: '',
@@ -358,17 +360,13 @@ export default function InboundManager({
   const [executionMode, setExecutionMode] = useState<'INSTANT_PUTAWAY' | 'INBOUND_QUEUE'>('INBOUND_QUEUE');
   const [poNumber, setPoNumber] = useState(() => {
     const today = new Date();
-    const yyyymm = today.toISOString().slice(0, 7).replace('-', '');
+    const yyyymm = jakartaDate(today).slice(0, 7).replace('-', '');
     return `PO-${yyyymm}-${Math.floor(100 + Math.random() * 900)}`;
   });
-  const [supplierName, setSupplierName] = useState('Supplier Contoh');
+  const [supplierName, setSupplierName] = useState('');
   const [customerName, setCustomerName] = useState('BASKIT');
-  const [defaultLocation, setDefaultLocation] = useState('RAK-A01');
-  const [defaultExpDate, setDefaultExpDate] = useState(() => {
-    const d = new Date();
-    d.setFullYear(d.getFullYear() + 2);
-    return d.toISOString().slice(0, 10);
-  });
+  const [defaultLocation, setDefaultLocation] = useState('');
+  const [defaultExpDate, setDefaultExpDate] = useState('');
   const [qcStatus, setQcStatus] = useState<'OUTSTANDING' | 'RECEIVED' | 'QC_HOLD'>('OUTSTANDING');
   const [notes, setNotes] = useState('ASN / Outstanding Inbound');
   const [inputText, setInputText] = useState('');
@@ -393,7 +391,7 @@ export default function InboundManager({
     if (existing.length > 0) {
       return existing[0].location;
     }
-    return defaultLocation || 'RAK-A01';
+    return defaultLocation;
   };
 
   // =========================================================================
@@ -456,7 +454,7 @@ export default function InboundManager({
         rowCondition = /DAMAGE|RUSAK|KARANTINA|BAD/.test(rawCond) ? 'DAMAGE' : 'GOOD';
         rowExp = parts[5] || '';
         rowBoxCount = parts[6] === '-' ? '' : parts[6] || '';
-        rowLoc = rowCondition === 'DAMAGE' ? 'KARANTINA' : parts[7] || defaultLocation || 'RAK-A01';
+        rowLoc = rowCondition === 'DAMAGE' ? 'KARANTINA' : parts[7] || '';
         rowName = parts[8] === '-' ? '' : parts[8] || '';
         rowPc = parts[9] || '';
         rowNotes = [rowCondition === 'DAMAGE' ? 'Kondisi: Damage' : 'Kondisi: Good', rowBoxCount ? `Box: ${rowBoxCount}` : '']
@@ -500,8 +498,8 @@ export default function InboundManager({
           skuId: 'UNKNOWN',
           skuName: 'Unknown Item',
           qty: 0,
-          location: defaultLocation || 'RAK-A01',
-          expiredDate: normalizeDateToDmy(defaultExpDate) || '31/12/2028',
+          location: defaultLocation,
+          expiredDate: '',
           originalText: trimmed,
           isValid: false,
           error: 'Format baris tidak valid. SKU ID tidak ditemukan.',
@@ -511,8 +509,8 @@ export default function InboundManager({
 
       const cleanSkuId = findSkuId(rowSku).toUpperCase();
       const sanitizedQty = /^\d+$/.test(rowQtyStr.trim()) ? Number(rowQtyStr) : NaN;
-      const lineLoc = (rowLoc || defaultLocation || 'RAK-A01').toUpperCase();
-      const lineExpDate = normalizeDateToDmy(rowExp) || normalizeDateToDmy(defaultExpDate) || '31/12/2028';
+      const lineLoc = resolveImportLocation(rowLoc, defaultLocation);
+      const { expiredDate: lineExpDate, error: expiryError } = resolveImportExpiry(rowExp, defaultExpDate);
 
       if (!Number.isSafeInteger(sanitizedQty) || sanitizedQty <= 0) {
         results.push({
@@ -556,7 +554,8 @@ export default function InboundManager({
         condition: rowCondition,
         boxCount: rowBoxCount || undefined,
         originalText: trimmed,
-        isValid: true,
+        isValid: !expiryError,
+        error: expiryError,
         isNewCatalogSku: !catalogMatch,
       });
     });
@@ -564,7 +563,7 @@ export default function InboundManager({
     if (detectedPoInText && (!poNumber || poNumber.startsWith('PO-'))) {
       setPoNumber(detectedPoInText);
     }
-    if (detectedSupplierInText && (!supplierName || supplierName === 'Supplier Contoh')) {
+    if (detectedSupplierInText && !supplierName.trim()) {
       setSupplierName(detectedSupplierInText);
     }
 
@@ -591,10 +590,10 @@ export default function InboundManager({
       ['Nama Barang', 'Opsional', 'Untuk SKU baru yang belum ada di katalog'],
       ['Qty', 'Wajib', 'Jumlah pcs, bilangan bulat > 0'],
       ['Kondisi Barang', 'Opsional', 'Good atau Damage (Damage otomatis ke rak KARANTINA)'],
-      ['ED Barang', 'Opsional', 'DD/MM/YYYY. Kosong = Default Expired Date di form'],
+      ['ED Barang', 'Opsional', 'DD/MM/YYYY. Barang tanpa ED: tulis No Expired. Kosong = Default ED di form, atau diisi operator saat GRN'],
       ['Kode Produksi', 'Opsional', 'Kosongkan bila barang tidak punya kode produksi'],
       ['Jumlah Box', 'Opsional', 'Jumlah box / karton'],
-      ['Lokasi Rak', 'Opsional', 'Kosong = Default Rak di form'],
+      ['Lokasi Rak', 'Opsional', 'Kosong = Default Rak di form, atau diisi saat putaway'],
     ]);
     guide['!cols'] = [{ wch: 22 }, { wch: 10 }, { wch: 60 }];
     const workbook = XLSX.utils.book_new();
@@ -656,21 +655,16 @@ export default function InboundManager({
 
           const cleanQty = /^\d+$/.test(String(rawQty).trim()) ? Number(rawQty) : NaN;
           if (skuId) {
-            const exp = normalizeDateToDmy(rawExpiredDate) || normalizeDateToDmy(defaultExpDate) || '31/12/2028';
+            const exp = rawExpiredDate.replace(/\t/g, ' ').trim() || EMPTY_CELL;
             const qtyStr = Number.isSafeInteger(cleanQty) && cleanQty > 0 ? String(cleanQty) : `INVALID:${rawQty}`;
             const isDamage = /damage|rusak|karantina|bad/i.test(rawCondition);
             const cleanName = rawName ? rawName.replace(/\t/g, ' ').trim() : '';
-            if (rawBarcode || rawCondition || rawBoxCount || rawProductionCode) {
-              lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || defaultLocation || 'RAK-A01'}\t${cleanName.replace(/\t/g, ' ') || '-'}${rawProductionCode ? `\t${rawProductionCode}` : ''}`);
-            } else {
-              const loc = rawLocation || defaultLocation || 'RAK-A01';
-              lines.push(cleanName ? `${skuId}\t${cleanName}\t${qtyStr}\t${loc}\t${exp}` : `${skuId}\t${qtyStr}\t${loc}\t${exp}`);
-            }
+            lines.push(`TKS\t${rawBarcode || '-'}\t${skuId}\t${qtyStr}\t${isDamage ? 'DAMAGE' : 'GOOD'}\t${exp}\t${rawBoxCount || '-'}\t${rawLocation || EMPTY_CELL}\t${cleanName.replace(/\t/g, ' ') || '-'}${rawProductionCode ? `\t${rawProductionCode}` : ''}`);
           }
         });
 
         if (detectedPo && (!poNumber || poNumber.startsWith('PO-'))) setPoNumber(detectedPo);
-        if (detectedSupplier && (!supplierName || supplierName === 'Supplier Contoh')) setSupplierName(detectedSupplier);
+        if (detectedSupplier && !supplierName.trim()) setSupplierName(detectedSupplier);
         if (lines.length > 0) {
           setInputText(prev => (prev ? `${prev}\n${lines.join('\n')}` : lines.join('\n')));
           alert(`✓ ${lines.length} baris SKU dimuat dari ${sourceLabel}!`);
@@ -728,14 +722,7 @@ export default function InboundManager({
     if (!targetRow) return;
     const rawLines = inputText.split('\n');
     if (rawLines[targetRow.lineIndex] !== undefined) {
-      const cleanLoc = newLoc.toUpperCase();
-      if (targetRow.poNumber || targetRow.supplierName) {
-        rawLines[targetRow.lineIndex] = `${targetRow.poNumber || poNumber}\t${targetRow.supplierName || supplierName}\t${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}\t${targetRow.notes || ''}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
-      } else if (targetRow.skuName && targetRow.skuName !== `${targetRow.skuId} Product`) {
-        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.skuName}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
-      } else {
-        rawLines[targetRow.lineIndex] = `${targetRow.skuId}\t${targetRow.qty}\t${cleanLoc}\t${targetRow.expiredDate}${targetRow.productionCode ? `\t${targetRow.productionCode}` : ''}`;
-      }
+      rawLines[targetRow.lineIndex] = withImportLocation(rawLines[targetRow.lineIndex], newLoc);
       setInputText(rawLines.join('\n'));
     }
   };
@@ -747,8 +734,8 @@ export default function InboundManager({
     try {
       if (e && e.preventDefault) e.preventDefault();
       const activePo =
-        poNumber.trim() || `PO-${new Date().toISOString().slice(0, 7).replace('-', '')}-${Math.floor(100 + Math.random() * 900)}`;
-      const activeSupplier = supplierName.trim() || 'Supplier Contoh';
+        poNumber.trim() || `PO-${jakartaDate().slice(0, 7).replace('-', '')}-${Math.floor(100 + Math.random() * 900)}`;
+      const activeSupplier = supplierName.trim();
       const activeCustomer = customerName.trim() || 'BASKIT';
 
       if (parsedRows.some(r => !r.isValid || !Number.isSafeInteger(r.qty) || r.qty <= 0)) {
@@ -765,7 +752,25 @@ export default function InboundManager({
         return;
       }
 
-      const timestampStr = new Date().toISOString().split('T')[0];
+      if (!activeSupplier) {
+        alert('Isi nama Supplier dulu. Nama ini tercetak di GRN.');
+        return;
+      }
+      if (executionMode === 'INSTANT_PUTAWAY' || qcStatus !== 'OUTSTANDING') {
+        const listSkus = (rows: ParsedInboundRow[]) => rows.slice(0, 10).map(r => r.skuId).join(', ') + (rows.length > 10 ? `, +${rows.length - 10} lagi` : '');
+        const withoutEd = validRows.filter(r => !r.expiredDate);
+        if (withoutEd.length) {
+          alert(`${withoutEd.length} baris belum ada ED: ${listSkus(withoutEd)}.\n\nIsi kolom ED (tulis "No Expired" untuk barang tanpa ED), atau isi Default Expired Date.`);
+          return;
+        }
+        const withoutRack = validRows.filter(r => !r.location);
+        if (executionMode === 'INSTANT_PUTAWAY' && withoutRack.length) {
+          alert(`${withoutRack.length} baris belum ada rak: ${listSkus(withoutRack)}.\n\nIsi rak di tabel, atau isi Default Rak.`);
+          return;
+        }
+      }
+
+      const timestampStr = jakartaDate();
       const operatorName = currentUser?.fullName || 'WMS Inbound Officer';
 
       if (executionMode === 'INSTANT_PUTAWAY') {
@@ -896,13 +901,13 @@ export default function InboundManager({
           productionCode: row.productionCode || undefined,
           expectedQty: row.qty,
           actualQty: qcStatus === 'OUTSTANDING' ? 0 : row.qty,
-          acceptedQty: qcStatus === 'OUTSTANDING' ? 0 : row.qty,
+          acceptedQty: qcStatus === 'OUTSTANDING' || row.condition === 'DAMAGE' ? 0 : row.qty,
           receivedQty: row.qty,
-          damageQty: 0,
+          damageQty: qcStatus !== 'OUTSTANDING' && row.condition === 'DAMAGE' ? row.qty : 0,
           discrepancy: qcStatus === 'OUTSTANDING' ? -row.qty : 0,
           boxCount: row.boxCount ? Number(row.boxCount) || 0 : 0,
           boxNumber: row.boxCount || '',
-          targetLocation: qcStatus === 'OUTSTANDING' ? '' : row.location,
+          targetLocation: qcStatus === 'OUTSTANDING' || row.condition === 'DAMAGE' ? '' : row.location,
           status: qcStatus,
           receivedDate: timestampStr,
           operator: operatorName,
@@ -917,7 +922,7 @@ export default function InboundManager({
       }
 
       setInputText('');
-      setPoNumber(`PO-${new Date().toISOString().slice(0, 7).replace('-', '')}-${Math.floor(100 + Math.random() * 900)}`);
+      setPoNumber(`PO-${jakartaDate().slice(0, 7).replace('-', '')}-${Math.floor(100 + Math.random() * 900)}`);
       setNotes('ASN / Outstanding Inbound');
       setIsModalOpen(false);
     } catch (err: any) {
@@ -974,7 +979,7 @@ export default function InboundManager({
     const group = outstandingByPo.find(g => g.poNumber === po);
     if (!group) return;
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = jakartaDate();
     const activeWh = availableWarehouses.find(w => w.id === selectedWarehouseId);
     const whCode = (activeWh?.code || 'WH-TGR').replace(/^WH-CENTRAL$/i, 'WH-TGR');
     const custName = group.customerName || 'BASKIT';
@@ -1124,7 +1129,7 @@ export default function InboundManager({
       customerName: grnHeader.customerName || activeReceivingGroup.customerName,
       batchNumber: grnHeader.batchNumber || activeReceivingGroup.batchNumber,
       docDate: activeReceivingGroup.docDate,
-      receivedDate: grnHeader.grnDate || new Date().toISOString().slice(0, 10),
+      receivedDate: grnHeader.grnDate || jakartaDate(),
       operator: currentUser?.fullName || grnHeader.receivedBy || 'Operator Inbound',
       sourceLookup,
       idFactory: () => 'PREVIEW',
@@ -1236,7 +1241,7 @@ export default function InboundManager({
           customerName: grnHeader.customerName.trim() || group.customerName,
           batchNumber: grnHeader.batchNumber || group.batchNumber || null,
           docDate: group.docDate,
-          receivedDate: grnHeader.grnDate || checkedAt.slice(0, 10),
+          receivedDate: grnHeader.grnDate || jakartaDate(checkedAt),
           operator: operatorName,
           sourceLookup,
         })
@@ -1249,6 +1254,13 @@ export default function InboundManager({
       alert('Belum ada barang yang diterima pada tahap ini (Total Actual = 0). Isi Actual Qty barang yang datang sekarang, atau klik Kembali jika pengiriman belum tiba.');
       return;
     }
+
+    // Rows without a date are saved as "No Expired": never do that silently.
+    const missingEd = grnRows.filter(r => {
+      if (r.expIso.trim() || calcGrnRowMetrics(r).actualQty <= 0) return false;
+      return (sourceLookup.get(r.id) || sourceLookup.get(r.sourceItemId || ''))?.expiredDate !== 'No Expired';
+    });
+    if (missingEd.length && !confirm(`${missingEd.length} baris belum diisi ED: ${[...new Set(missingEd.map(r => r.skuId))].slice(0, 10).join(', ')}.\n\nJika dilanjutkan, barang ini tersimpan sebagai TANPA ED dan tidak terpantau saat mendekati kedaluwarsa.\n\nOK = memang tanpa ED. Batal = isi ED dulu.`)) return;
 
     const confirmText =
       `Simpan Dokumen GRN${isMultiPartContext ? ` (Part ${currentPartNumber})` : ''} ke Tahap Siap Putaway?\n\n` +
@@ -1296,13 +1308,13 @@ export default function InboundManager({
           targetLocation: m.acceptedQty > 0 ? row.location.trim().toUpperCase() : '',
           damageLocation: m.damageQty > 0 ? (m.acceptedQty === 0 && row.location.trim() ? row.location.trim().toUpperCase() : 'KARANTINA') : undefined,
           status: 'RECEIVED',
-          receivedDate: grnHeader.grnDate || checkedAt.slice(0, 10),
+          receivedDate: grnHeader.grnDate || jakartaDate(checkedAt),
           docDate: base?.docDate || grnHeader.grnDate,
           operator: operatorName,
           notes: `GRN ${cleanGrnNo}${isMultiPartContext ? ` [Part ${currentPartNumber}]` : ''} · List:${m.listQty} Actual:${m.actualQty} Dmg:${m.damageQty} Acc:${m.acceptedQty}`,
           batchNumber: grnHeader.batchNumber || base?.batchNumber || null,
           grnNo: cleanGrnNo,
-          grnDate: grnHeader.grnDate || checkedAt.slice(0, 10),
+          grnDate: grnHeader.grnDate || jakartaDate(checkedAt),
           vehicleNo: grnHeader.vehicleNo.trim() || '-',
           vehicleType: grnHeader.vehicleType.trim() || '-',
           receivedBy: grnHeader.receivedBy.trim() || operatorName,
@@ -3592,7 +3604,7 @@ export default function InboundManager({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">Default Rak &amp; Expired Date</label>
+                    <label className="block text-xs font-bold text-slate-300 mb-1">Default Rak &amp; Expired Date (opsional)</label>
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="text"
@@ -3710,7 +3722,7 @@ export default function InboundManager({
                             <td className="p-2.5 font-mono font-bold text-emerald-400">{row.skuId}</td>
                             <td className="p-2.5">
                               <div>{row.skuName}</div>
-                              <div className="text-[10px] font-mono text-slate-500">ED {row.expiredDate}{row.productionCode ? ` · PC ${row.productionCode}` : ''}</div>
+                              <div className="text-[10px] font-mono text-slate-500">ED {row.expiredDate || 'belum diisi'}{row.productionCode ? ` · PC ${row.productionCode}` : ''}</div>
                               {!row.isValid && row.error && <div className="text-[10px] text-rose-400">{row.error}</div>}
                             </td>
                             <td className="p-2.5 text-center font-mono font-bold">{formatNumber(row.qty)}</td>

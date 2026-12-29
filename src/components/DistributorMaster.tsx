@@ -4,7 +4,7 @@ import { Building2, Download, FileSpreadsheet, Plus, Search, Upload } from 'luci
 import { getActiveBranch, supabase } from '../supabase';
 import { reloadMasterPartners, useMasterPartners } from '../hooks/useMasterPartners';
 import {
-  DISTRIBUTOR_COLUMNS, PAYMENT_STATUSES, distributorExportRows, findDistributor, parseDistributorTable, statusLabel,
+  DISTRIBUTOR_COLUMNS, PAYMENT_STATUSES, distributorExportRows, findPaymentDistributor, parseDistributorTable, statusLabel,
   type Distributor, type DistributorInput, type PaymentStatus,
 } from '../utils/masterPartners';
 import type { OutboundItem, UserAccount } from '../types';
@@ -40,7 +40,7 @@ export default function DistributorMaster({ currentUser, orderHistory }: { curre
     const refs = new Map<string, Set<string>>();
     for (const order of orderHistory) {
       if (order.status !== 'Pending' || order.picked || order.isPicked || order.branchTransferId) continue;
-      const match = findDistributor(order.customerName, distributors);
+      const match = findPaymentDistributor(order.customerName, distributors);
       if (match) refs.set(match.id, (refs.get(match.id) || new Set()).add(order.referenceNumber));
     }
     return refs;
