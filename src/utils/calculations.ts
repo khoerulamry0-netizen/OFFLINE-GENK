@@ -932,22 +932,18 @@ export function updateDynamicCatalogRegistry(items: { skuId: string; qtyCtnSize:
 }
 
 /**
- * Retrieves the precise QTY/CTN and QTY/INNER for a given SKU ID based on user specifications.
+ * QTY/CTN and QTY/INNER of a SKU: Katalog Produk first, then the sizes stored on the stock row, then 720/12.
  */
-export function getProductPackSizes(skuId: string): { qtyCtnSize: number; qtyInnerSize: number } {
-  if (!skuId) return { qtyCtnSize: 720, qtyInnerSize: 12 };
-  
-  const cleanId = skuId.trim().toUpperCase();
-
-  // Dynamic catalog check first
-  if (DYNAMIC_CATALOG_REGISTRY[cleanId]) {
-    return {
-      qtyCtnSize: DYNAMIC_CATALOG_REGISTRY[cleanId].ctn,
-      qtyInnerSize: DYNAMIC_CATALOG_REGISTRY[cleanId].inner
-    };
-  }
-
-  return { qtyCtnSize: 720, qtyInnerSize: 12 };
+export function getProductPackSizes(
+  skuId: string,
+  stored?: { qtyCtnSize?: number | null; qtyInnerSize?: number | null } | null
+): { qtyCtnSize: number; qtyInnerSize: number } {
+  const catalog = DYNAMIC_CATALOG_REGISTRY[(skuId || '').trim().toUpperCase()];
+  const pick = (...sizes: unknown[]) => sizes.map(Number).find(size => Number.isSafeInteger(size) && size > 0)!;
+  return {
+    qtyCtnSize: pick(catalog?.ctn, stored?.qtyCtnSize, 720),
+    qtyInnerSize: pick(catalog?.inner, stored?.qtyInnerSize, 12)
+  };
 }
 
 /**
@@ -1038,9 +1034,7 @@ export function deduplicateAndMergeStock(items: StockItem[]): StockItem[] {
     const calculatedStatus = getStockStatus({...item,expiredDate:normalizedEd});
     const sanitizedQty = Math.max(0, Math.floor(Number(item.qty) || 0));
 
-    const { qtyCtnSize: catalogCtn, qtyInnerSize: catalogInner } = getProductPackSizes(cleanSku);
-    const qtyCtnSize = catalogCtn || Math.max(1, Math.floor(Number(item.qtyCtnSize) || 720));
-    const qtyInnerSize = catalogInner || Math.max(1, Math.floor(Number(item.qtyInnerSize) || 12));
+    const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(cleanSku, item);
     const sourceIds = Array.isArray(item.__wms_source_ids) && item.__wms_source_ids.length
       ? [...new Set(item.__wms_source_ids.filter((id): id is string => typeof id === 'string' && id.length > 0))]
       : [item.id];

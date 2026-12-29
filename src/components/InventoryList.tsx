@@ -2678,11 +2678,11 @@ SKU-002\tProduk Contoh 2\t30/06/2028\tRAK-A02\t120\t12\t1\t`;
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="bg-[#1B212D]/60 p-2.5 rounded-lg border border-slate-800/40 text-center">
                       <p className="text-[9px] text-slate-500 uppercase font-bold">QTY / Karton</p>
-                      <p className="font-black text-emerald-400 text-sm mt-1">{getProductPackSizes(selectedHistorySkuId).qtyCtnSize} <span className="text-[10px] font-normal text-slate-400">pcs</span></p>
+                      <p className="font-black text-emerald-400 text-sm mt-1">{getProductPackSizes(selectedHistorySkuId, stock.find(s => s.skuId === selectedHistorySkuId)).qtyCtnSize} <span className="text-[10px] font-normal text-slate-400">pcs</span></p>
                     </div>
                     <div className="bg-[#1B212D]/60 p-2.5 rounded-lg border border-slate-800/40 text-center">
                       <p className="text-[9px] text-slate-500 uppercase font-bold">QTY / Inner Box</p>
-                      <p className="font-black text-amber-400 text-sm mt-1">{getProductPackSizes(selectedHistorySkuId).qtyInnerSize} <span className="text-[10px] font-normal text-slate-400">pcs</span></p>
+                      <p className="font-black text-amber-400 text-sm mt-1">{getProductPackSizes(selectedHistorySkuId, stock.find(s => s.skuId === selectedHistorySkuId)).qtyInnerSize} <span className="text-[10px] font-normal text-slate-400">pcs</span></p>
                     </div>
                   </div>
                 </div>

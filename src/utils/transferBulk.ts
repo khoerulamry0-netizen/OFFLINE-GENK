@@ -37,7 +37,7 @@ export function linesForLocation(
     const reserved = lockedByCanonicalId.get(getCanonicalStockId(s.skuId, s.expiredDate, s.location, s.warehouseId || 'WH-CENTRAL', s.productionCode)) || 0;
     const qty = s.qty - reserved;
     if (qty <= 0) { skippedReserved += 1; continue; }
-    const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(s.skuId);
+    const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(s.skuId, s);
     const splits = calculatePackQuantities(qty, qtyCtnSize, qtyInnerSize);
     lines.push({
       skuId: s.skuId,

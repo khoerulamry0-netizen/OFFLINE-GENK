@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getProductPackSizes, updateDynamicCatalogRegistry } from './calculations';
 import { normalizeStockBatch } from './stockNormalization';
 import { buildStockWritePlan, MAX_STOCK_WRITE_OPERATIONS, queueStockWritePlan } from './stockWritePlan';
 import {
@@ -42,6 +43,20 @@ function stockRecord(overrides: Record<string, unknown> = {}): Record<string, un
   };
 }
 
+/** Pack sizes come from Katalog Produk; without a catalog row the sizes on the stock row are used. */
+function withCatalog(run: () => void) {
+  updateDynamicCatalogRegistry([{ skuId: '1007-01', qtyCtnSize: 1000, qtyInnerSize: 12 }]);
+  try { run(); } finally { updateDynamicCatalogRegistry([]); }
+}
+
+test('pack sizes: catalog first, then the stock row, then 720/12', () => {
+  const stored = { qtyCtnSize: 432, qtyInnerSize: 10 };
+  withCatalog(() => assert.deepEqual(getProductPackSizes('1007-01', stored), { qtyCtnSize: 1000, qtyInnerSize: 12 }));
+  assert.deepEqual(getProductPackSizes('1007-01', stored), stored);
+  for (const bad of [undefined, null, {}, { qtyCtnSize: 0, qtyInnerSize: -1 }, { qtyCtnSize: null, qtyInnerSize: Number.NaN }])
+    assert.deepEqual(getProductPackSizes('1007-01', bad), { qtyCtnSize: 720, qtyInnerSize: 12 });
+});
+
 test('normalizes a complete stock record without changing its calculated quantities', () => {
   const [stock] = normalizeStockBatch([stockRecord()]);
 
@@ -52,7 +67,7 @@ test('normalizes a complete stock record without changing its calculated quantit
   assert.equal(stock.totalQtySku, 1234);
 });
 
-test('fills derived fields for a legacy stock record', () => {
+test('fills derived fields for a legacy stock record', () => withCatalog(() => {
   const legacyRecord = stockRecord();
   delete legacyRecord.totalQtySku;
   delete legacyRecord.qtyCtnSize;
@@ -72,9 +87,9 @@ test('fills derived fields for a legacy stock record', () => {
   assert.equal(stock.qtyInner, 19);
   assert.equal(stock.qtyLoose, 6);
   assert.equal(typeof stock.status, 'string');
-});
+}));
 
-test('recalculates null derived fields from the trusted quantity', () => {
+test('recalculates null derived fields from the trusted quantity', () => withCatalog(() => {
   const [stock] = normalizeStockBatch([stockRecord({
     totalQtySku: null,
     qtyCtnSize: null,
@@ -93,7 +108,7 @@ test('recalculates null derived fields from the trusted quantity', () => {
   assert.equal(stock.qtyInner, 19);
   assert.equal(stock.qtyLoose, 6);
   assert.equal(typeof stock.status, 'string');
-});
+}));
 
 test('rejects invalid quantities instead of coercing them to zero', () => {
   for (const qty of [Number.NaN, Number.POSITIVE_INFINITY, -1, '1234']) {

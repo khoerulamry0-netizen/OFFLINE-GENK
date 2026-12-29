@@ -652,9 +652,7 @@ export default function App() {
     const canonicalId = getCanonicalStockId(cleanSku, normEd, cleanLoc, item.warehouseId, productionCode);
     const qty = Math.max(0, Math.floor(Number(item.qty) || 0));
 
-    const { qtyCtnSize: catalogCtn, qtyInnerSize: catalogInner } = getProductPackSizes(cleanSku);
-    const ctnSize = catalogCtn || Math.max(1, Math.floor(Number(item.qtyCtnSize) || 720));
-    const innerSize = catalogInner || Math.max(1, Math.floor(Number(item.qtyInnerSize) || 12));
+    const { qtyCtnSize: ctnSize, qtyInnerSize: innerSize } = getProductPackSizes(cleanSku, item);
     const splits = calculatePackQuantities(qty, ctnSize, innerSize);
     const catalogMatch = catalogRef.current.find(c => normalizeSkuKey(c.skuId || c.sku) === cleanSku);
     const resolvedSkuName = cleanSku === 'SYSTEM_EMPTY'

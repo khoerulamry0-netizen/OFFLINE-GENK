@@ -5,13 +5,7 @@ function normalizeStockItem(item: StockItemInput): StockItem {
   const skuId = item.skuId.trim().toUpperCase();
   const expiredDate = normalizeDateToDmy(item.expiredDate) || 'No Expired';
   const location = item.location.trim().toUpperCase();
-  const { qtyCtnSize: catalogCtnSize, qtyInnerSize: catalogInnerSize } = getProductPackSizes(skuId);
-  const qtyCtnSize = catalogCtnSize || item.qtyCtnSize || 720;
-  const qtyInnerSize = catalogInnerSize || item.qtyInnerSize || 12;
-  if (!Number.isSafeInteger(qtyCtnSize) || qtyCtnSize <= 0
-    || !Number.isSafeInteger(qtyInnerSize) || qtyInnerSize <= 0) {
-    throw new Error('ukuran karton/inner tidak valid');
-  }
+  const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(skuId, item);
   const quantities = calculatePackQuantities(item.qty, qtyCtnSize, qtyInnerSize);
 
   return {

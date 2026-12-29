@@ -487,7 +487,7 @@ export default function SubWarehouseManager({
 
     // Check if already in transfer items
     const existingIdx = transferItems.findIndex(i => i.skuId === stockItem.skuId && i.expiredDate === stockItem.expiredDate && (i.productionCode || '') === (stockItem.productionCode || '') && i.sourceLocation === stockItem.location);
-    const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(stockItem.skuId);
+    const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(stockItem.skuId, stockItem);
     const splits = calculatePackQuantities(inputTransferQty, qtyCtnSize, qtyInnerSize);
 
     if (existingIdx > -1) {
@@ -666,7 +666,7 @@ export default function SubWarehouseManager({
       {
         const currentItem = updatedStock[sIdx];
         const newQty = Math.max(0, currentItem.qty - tItem.qty);
-        const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId);
+        const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId, updatedStock[sIdx]);
         const splits = calculatePackQuantities(newQty, qtyCtnSize, qtyInnerSize);
 
         updatedStock[sIdx] = {
@@ -683,7 +683,7 @@ export default function SubWarehouseManager({
       const targetId = getCanonicalStockId(tItem.skuId, tItem.expiredDate, targetLoc, transferTargetWh, tItem.productionCode);
       const tIdx = findStockIndex(updatedStock, tItem.skuId, tItem.expiredDate, targetLoc, targetId, transferTargetWh, tItem.productionCode);
 
-      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId);
+      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(tItem.skuId, updatedStock[sIdx]);
 
       if (tIdx > -1) {
         const existingTarget = updatedStock[tIdx];
@@ -812,7 +812,7 @@ export default function SubWarehouseManager({
       const srcItem = updatedStock[sourceIdx];
       const actualExpDate = srcItem.expiredDate || formattedExpDate || 'No Expired';
       const srcNewQty = Math.max(0, srcItem.qty - item.qty);
-      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(item.skuId);
+      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(item.skuId, srcItem);
       const srcSplits = calculatePackQuantities(srcNewQty, srcItem.qtyCtnSize || qtyCtnSize, srcItem.qtyInnerSize || qtyInnerSize);
 
       updatedStock[sourceIdx] = {
@@ -1087,7 +1087,7 @@ export default function SubWarehouseManager({
 
     const newTransferItems: InterWarehouseTransferItem[] = validItems.map(item => {
       const pickedStock = item.matchedStock!;
-      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(pickedStock.skuId);
+      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(pickedStock.skuId, pickedStock);
       const splits = calculatePackQuantities(item.qty, qtyCtnSize, qtyInnerSize);
 
       return {

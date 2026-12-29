@@ -425,7 +425,7 @@ export function useStockTransferHandlers({
       const srcItem = updatedStock[sourceIdx];
       const actualExpDate = srcItem.expiredDate || formattedExpDate || 'No Expired';
       const srcNewQty = Math.max(0, srcItem.qty - item.qty);
-      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(item.skuId);
+      const { qtyCtnSize, qtyInnerSize } = getProductPackSizes(item.skuId, srcItem);
       const srcSplits = calculatePackQuantities(srcNewQty, srcItem.qtyCtnSize || qtyCtnSize, srcItem.qtyInnerSize || qtyInnerSize);
 
       updatedStock[sourceIdx] = {
