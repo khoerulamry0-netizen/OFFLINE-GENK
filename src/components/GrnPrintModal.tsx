@@ -1,3 +1,4 @@
+import { pickBrand } from '../utils/brand';
 import React, { useMemo } from 'react';
 import { Printer, FileSpreadsheet, X } from 'lucide-react';
 import ModalFrame from './ModalFrame';
@@ -54,7 +55,7 @@ export default function GrnPrintModal({ document: grnDoc, onClose }: GrnPrintMod
       const remarks = (item.remarks || (m.actualQty === 0 ? UNRECEIVED_REMARK : '')).trim();
       return {
         index: idx + 1,
-        brand: (item.brand || (item.skuName.split(/\s+/)[0] || '')).toUpperCase(),
+        brand: (pickBrand(item.skuId, item.brand) || '-').toUpperCase(),
         skuName: item.skuName,
         uom: (item.uom || 'PCS').toUpperCase(),
         listQty: m.listQty,

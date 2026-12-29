@@ -1,3 +1,4 @@
+import { pickBrand } from '../utils/brand';
 import ModalFrame from './ModalFrame';
 import GrnPrintModal from './GrnPrintModal';
 import BarcodeScannerModal from './BarcodeScannerModal';
@@ -541,7 +542,7 @@ export default function InboundManager({
         lineIndex: idx,
         skuId: cleanSkuId,
         skuName,
-        brand: catalogMatch?.brand || (skuName.split(/\s+/)[0] || '').toUpperCase(),
+        brand: pickBrand(cleanSkuId, catalogMatch?.brand, stockMatch?.brand),
         uom: 'PCS',
         qty: sanitizedQty,
         location: lineLoc,
@@ -1012,7 +1013,7 @@ export default function InboundManager({
         isSplitRow: false,
         skuId: item.skuId,
         skuName: item.skuName,
-        brand: (item.brand || catMatch?.brand || (item.skuName.split(/\s+/)[0] || '')).toUpperCase(),
+        brand: pickBrand(item.skuId, item.brand, catMatch?.brand).toUpperCase(),
         barcode: resolvedBarcode,
         uom: (item.uom || 'PCS').toUpperCase(),
         listQty: expected,

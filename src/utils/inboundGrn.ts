@@ -1,3 +1,4 @@
+import { pickBrand } from './brand';
 import { jakartaDate } from './jakartaDate';
 import * as XLSX from 'xlsx';
 import type { CatalogItem, InboundReceiptItem } from '../types';
@@ -409,7 +410,7 @@ export function exportGrnToExcel(doc: GrnDocument): void {
           : '0';
     aoa.push([
       index + 1,
-      item.brand || (item.skuName.split(/\s+/)[0] || '').toUpperCase(),
+      pickBrand(item.skuId, item.brand) || '-',
       item.skuName,
       item.uom || 'PCS',
       m.listQty,
