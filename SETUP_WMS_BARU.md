@@ -47,6 +47,7 @@ Project lain di komputer ini TIDAK BOLEH disentuh:
 - `supabase/setup-baru/14_work_times.sql` — waktu mulai picking/packing permanen (`pickStartAt`, `packStartAt`) untuk menu SLA & Produktivitas, termasuk mengisi order lama dari log audit. Jalankan setelah 13; aman dijalankan ulang.
 - `supabase/setup-baru/15_lock_direct_writes.sql` — tutup jalur tulis langsung ke `wms_documents`; semua simpan lewat fungsi server. Jalankan setelah 14; aman dijalankan ulang.
 - `supabase/setup-baru/16_audit_fixes.sql` — Hold/Terminate untuk nama berawalan, barang rusak transfer ke KARANTINA, bersih-bersih sub-gudang, backup harian disimpan 30 hari. Jalankan setelah 15; aman dijalankan ulang.
+- `supabase/setup-baru/17_transit_pickable.sql` — stok di lokasi transit (mis. TRANSIT OFFLINE) bisa dipick; TRANSIT-UR tetap ditahan. Jalankan setelah 16; aman dijalankan ulang.
 - Pembaruan dari TKS (11 Des 2026): bundling, API ERP, order ERP, laporan Akurasi Stok, mode Handheld Scanner,
   pemecahan file besar, backup restore drill. Drill butuh `WMS_PROJECT_REF` (project Supabase gudang ini);
   menolak project TKS dan TRUEBLUE.

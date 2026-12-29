@@ -907,7 +907,7 @@ export function getStockStatus(item: Pick<StockItem, 'expiredDate' | 'status' | 
 export function isStockPickable(item: Pick<StockItem, 'expiredDate' | 'status' | 'location'>): boolean {
   const location = (item.location || '').toLowerCase();
   if (/karantina|quarantine|hold|damage|rusak|expired|staging|buffer|urban/.test(location)
-    || (location.includes('transit') && location.trim() !== 'transit')
+    || /transit[-_ ]*ur([^a-z]|$)/.test(location) // TRANSIT-UR = Urban goods; other transit areas can be picked
     || location.replace(/[-_\s]/g, '').includes('zone1')) return false;
   if (/hold|karantina|quarantine/i.test(item.status || '')) return false;
   return !['Damage', 'Expired', 'Karantina'].includes(getStockStatus(item));

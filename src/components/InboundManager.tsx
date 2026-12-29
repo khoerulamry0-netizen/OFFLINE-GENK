@@ -385,7 +385,7 @@ export default function InboundManager({
     const existing = stock.filter(
       s =>
         s.skuId.toUpperCase() === sku.toUpperCase() &&
-        s.location !== 'TRANSIT' &&
+        !/transit/i.test(s.location) &&
         s.location.toUpperCase() !== 'KARANTINA' &&
         !['Damage', 'Expired', 'Karantina'].includes(getStockStatus(s))
     );

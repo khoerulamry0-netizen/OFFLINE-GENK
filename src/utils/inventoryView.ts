@@ -53,7 +53,7 @@ export function inventoryStatus(item: StockItem, lang: 'id' | 'en' = 'id'): { la
   const status = getStockStatus(item);
   if (status === 'Damage') return { label: lang === 'en' ? 'Damaged' : 'Rusak', tone: 'danger' };
   if (status === 'Karantina') return { label: lang === 'en' ? 'Quarantine' : 'Karantina', tone: 'warning' };
-  if (item.location?.trim().toUpperCase() === 'TRANSIT' && isStockPickable(item)) return { label: 'Transit', tone: 'warning' };
+  if (/transit/i.test(item.location || '') && isStockPickable(item)) return { label: 'Transit', tone: 'warning' };
   if (!isStockPickable(item)) return { label: 'Buffer', tone: 'warning' };
 
   // Hitung sisa ED presisi (Bulan & Hari) sesuai Gambar No 2
