@@ -88,7 +88,7 @@ import BatchPickingModal from './BatchPickingModal';
 import OrderIssueModal from './OrderIssueModal';
 import { Navigation } from 'lucide-react';
 import { WarehousePickingRouteConfig } from '../types';
-import { getLocationRank, getWarehouseRouteScore, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG, ensureCentralWarehouse, isCentralWarehouse } from '../utils/warehouseRouting';
+import { getLocationRank, comparePickingRoute, getWarehouseRouteScore, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG, ensureCentralWarehouse, isCentralWarehouse } from '../utils/warehouseRouting';
 import BulkLastPackedModal from './BulkLastPackedModal';
 import BulkPackingView from './BulkPackingView';
 import BulkPickingView from './BulkPickingView';
@@ -748,7 +748,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     sessionStartBusy.current=true;setStartingSession(true);setPickingFeedback('');
     try {
       const confirmed=await startConfirmedOrderSession(refNum,{pickingBy:myName,pickingStartedAt:new Date().toISOString()},onUpdateOrderSession);
-      setPickingItems([...confirmed].sort((a,b)=>getLocationRank(a.location)-getLocationRank(b.location)));
+      setPickingItems([...confirmed].sort((a,b)=>comparePickingRoute(a.location,b.location,activeRouteConfig)));
       setConfirmedPickingIds({});setActivePickerRef(refNum);
     }catch(e){setPickingFeedback(e instanceof Error?e.message:'Sesi picking gagal dimuat. Coba buka ulang order.');}
     finally{sessionStartBusy.current=false;setStartingSession(false);}
@@ -2019,6 +2019,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {/* THE GORGEOUS PICKER RENDER */}
       {activeModeTab === 'pick' && currentUser?.role !== 'Packer' && (
         <BulkPickingView
+          activeRouteConfig={activeRouteConfig}
           activePickerRef={activePickerRef}
           ageNowMs={ageNowMs}
           channelMode={channelMode}
@@ -2118,6 +2119,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {/* LAST PACKED ORDER PRINT MODAL */}
       {lastPackedOrder && (
         <BulkLastPackedModal
+          activeRouteConfig={activeRouteConfig}
           copiedReceipt={copiedReceipt}
           currentUser={currentUser}
           handleCopyReceipt={handleCopyReceipt}

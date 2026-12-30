@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { OutboundItem, StockItem, Warehouse, WarehousePickingRouteConfig, PickingRoutePattern } from '../types';
 import { formatNumber, getProductPackSizes, isZoneOrUrbanLocation } from '../utils/calculations';
 import { findSkuId, getBarcodeForSku } from '../data/barcodeMap';
-import { getWarehouseRouteScore, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG } from '../utils/warehouseRouting';
+import { comparePickingRoute, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG } from '../utils/warehouseRouting';
 import BasketQrGenerator from './BasketQrGenerator';
 export { getWarehouseRouteScore } from '../utils/warehouseRouting';
 import { 
@@ -185,10 +185,7 @@ export default function BatchPickingModal({
 
     // Sort strictly by warehouse picking route score
     list.sort((a, b) => {
-      const scoreA = getWarehouseRouteScore(a.location, effectiveRouteConfig);
-      const scoreB = getWarehouseRouteScore(b.location, effectiveRouteConfig);
-      if (scoreA !== scoreB) return scoreA - scoreB;
-      return a.skuId.localeCompare(b.skuId);
+      return comparePickingRoute(a.location, b.location, effectiveRouteConfig) || a.skuId.localeCompare(b.skuId);
     });
 
     return list;

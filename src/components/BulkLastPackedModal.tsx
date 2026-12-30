@@ -1,7 +1,8 @@
 import { formatNumber } from '../utils/calculations';
 import { FileText, CheckCircle, AlertTriangle, X, ArrowRight, ClipboardList, Printer } from 'lucide-react';
 import BoxReceiptButtons from './BoxReceiptButtons';
-import { getLocationRank } from '../utils/warehouseRouting';
+import type { WarehousePickingRouteConfig } from '../types';
+import { comparePickingRoute } from '../utils/warehouseRouting';
 import { getActiveBranch } from '../supabase';
 
 const slipName = (skuId: string, name: string) => {
@@ -12,6 +13,7 @@ const slipBoxes = (item: any): string[] => (item.packingBoxes || []).filter((b: 
 
 /** Extracted from BulkOutbound.tsx: rendering only; state and handlers stay in the parent. */
 export interface BulkLastPackedModalProps {
+  activeRouteConfig?: WarehousePickingRouteConfig;
   copiedReceipt: boolean;
   currentUser: { username: string; role: string; fullName: string; };
   handleCopyReceipt: () => void;
@@ -22,6 +24,7 @@ export interface BulkLastPackedModalProps {
 }
 
 export default function BulkLastPackedModal({
+  activeRouteConfig,
   copiedReceipt,
   currentUser,
   handleCopyReceipt,
@@ -213,7 +216,7 @@ export default function BulkLastPackedModal({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
-                            {[...lastPackedOrder.items].sort((a: any, b: any) => getLocationRank(a.location || '') - getLocationRank(b.location || '')).map((item: any) => (
+                            {[...lastPackedOrder.items].sort((a: any, b: any) => comparePickingRoute(a.location, b.location, activeRouteConfig)).map((item: any) => (
                               <tr key={item.id} className="text-slate-900">
                                 <td className="py-2 pr-2">
                                   <span className="font-bold font-mono">{item.skuId}</span>

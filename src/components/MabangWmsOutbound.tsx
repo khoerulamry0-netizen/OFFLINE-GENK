@@ -51,6 +51,8 @@ import MasterBasketMonitorModal from './MasterBasketMonitorModal';
 import OrderIssueModal from './OrderIssueModal';
 import ShippingReceiptModal, { type ShippingOrderData } from './ShippingReceiptModal';
 import { invoiceNumberFromPo, orderInvoiceNumber } from '../utils/orderReceipt';
+import { comparePickingRoute } from '../utils/warehouseRouting';
+import type { WarehousePickingRouteConfig } from '../types';
 import MabangDeliveryScreen from './MabangDeliveryScreen';
 import MabangSortingScreen from './MabangSortingScreen';
 import MabangDistributionScreen from './MabangDistributionScreen';
@@ -59,6 +61,7 @@ interface MabangWmsOutboundProps {
   onCompleteSorting?: (tasks:SortingTask[])=>Promise<boolean>;
   stock: StockItem[];
   orderHistory: OutboundItem[];
+  pickingRouteConfig?: WarehousePickingRouteConfig;
   currentUser?: { username: string; role: string; fullName: string } | null;
   onEditOrderHistoryBatch?: (refNum: string, updatedItems: OutboundItem[], isPicking?: boolean) => Promise<boolean>;
   onEditMultipleOrdersBatch?: (
@@ -130,6 +133,7 @@ function getStoredOrderId(item: OutboundItem): string | undefined {
 export default function MabangWmsOutbound({
   stock,
   orderHistory = [],
+  pickingRouteConfig,
   currentUser,
   onCompleteSorting,
   onEditOrderHistoryBatch,
@@ -426,20 +430,8 @@ export default function MabangWmsOutbound({
     return null;
   }, [distBasketInput, distActiveBatchOrders, pendingOrders]);
 
-  // Helper untuk membandingkan dan mengurutkan rute lokasi fisik gudang
-  // Format contoh: AA-01-01, AA-01-02, AB-01-01, RAK-01, PALET-01, dst.
-  // Diurutkan berurutan dari lokasi awal (misal AA-01-01) hingga lokasi terakhir
-  const compareWarehouseLocations = (locA: string, locB: string) => {
-    const a = (locA || '').trim().toUpperCase();
-    const b = (locB || '').trim().toUpperCase();
-    if (a === b) return 0;
-    if (!a) return 1;
-    if (!b) return -1;
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  };
-
   // Consolidated Aggregated Items across the 20 batch orders for Global Picking
-  // DIURUTKAN SESUAI RUTE PENGAMBILAN PICKER (DARI LOKASI AWAL AA-01-01 S/D LOKASI TERAKHIR PALET)
+  // DIURUTKAN SESUAI RUTE PENGAMBILAN GUDANG (Master Gudang > Alur Rute Picking)
   const pickingLotKey = (item: {skuId:string; location?:string; expiredDate?:string; warehouseId?:string; productionCode?:string}) => JSON.stringify([(item.warehouseId || 'WH-CENTRAL').toUpperCase(),item.skuId.trim().toUpperCase(),(item.location || '').trim().toUpperCase(),normalizeDateToDmy(item.expiredDate || ''),normalizeProductionCode(item.productionCode)]);
   const distConsolidatedItems = useMemo(() => {
     if (distActiveBatchOrders.length === 0) return [];
@@ -482,13 +474,12 @@ export default function MabangWmsOutbound({
       });
     });
 
-    // Urutkan daftar barang berdasarkan rute lokasi rak fisik gudang (AA-01-01 s/d palet akhir)
     return Object.values(skuMap).sort((itemA, itemB) => {
-      const locDiff = compareWarehouseLocations(itemA.location, itemB.location);
+      const locDiff = comparePickingRoute(itemA.location, itemB.location, pickingRouteConfig);
       if (locDiff !== 0) return locDiff;
       return itemA.skuId.localeCompare(itemB.skuId);
     });
-  }, [distActiveBatchOrders]);
+  }, [distActiveBatchOrders, pickingRouteConfig]);
 
   const distTotalConsolidatedQty = useMemo(() => {
     return distConsolidatedItems.reduce((sum, item) => sum + item.totalQty, 0);

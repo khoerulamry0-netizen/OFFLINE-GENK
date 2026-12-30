@@ -3205,6 +3205,7 @@ export default function App() {
             <motion.div key="mabang-online" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}>
               <MabangWmsOutbound
                 stock={stock}
+                pickingRouteConfig={ensureCentralWarehouse(warehouses)[0]?.pickingRouteConfig}
                 orderHistory={orderHistory}
                 onCompleteSorting={
                   currentUser?.role === 'Viewer'

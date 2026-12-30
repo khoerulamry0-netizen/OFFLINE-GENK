@@ -8,10 +8,12 @@ import { OutboundItem } from '../types';
 import { CheckCircle, AlertTriangle, Trash2, X, Layers, ClipboardList, PackageCheck, ArrowLeft, Check, Play, Circle, Lock, UserCheck, ShieldAlert, Maximize2, Minimize2 } from 'lucide-react';
 import { OrderAgeBadge, OrderAgeSummary } from './OrderAgeBadge';
 import { Navigation } from 'lucide-react';
-import { getLocationRank } from '../utils/warehouseRouting';
+import type { WarehousePickingRouteConfig } from '../types';
+import { comparePickingRoute } from '../utils/warehouseRouting';
 
 /** Extracted from BulkOutbound.tsx: rendering only; state and handlers stay in the parent. */
 export interface BulkPickingViewProps {
+  activeRouteConfig?: WarehousePickingRouteConfig;
   activePickerRef: string;
   ageNowMs: number;
   channelMode: ChannelOperationType;
@@ -48,6 +50,7 @@ export interface BulkPickingViewProps {
 }
 
 export default function BulkPickingView({
+  activeRouteConfig,
   activePickerRef,
   ageNowMs,
   channelMode,
@@ -398,7 +401,7 @@ export default function BulkPickingView({
                                   s.skuId.toLowerCase() === item.skuId.toLowerCase() && 
                                   s.qty > 0 &&
                                   s.status !== 'Damage' && s.status !== 'Expired'
-                                ).sort((a, b) => getLocationRank(a.location) - getLocationRank(b.location));
+                                ).sort((a, b) => comparePickingRoute(a.location, b.location, activeRouteConfig));
     
                                 return (
                                   <div key={item.id} className="pt-4 first:pt-0 space-y-3">

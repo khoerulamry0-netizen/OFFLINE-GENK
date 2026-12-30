@@ -87,6 +87,21 @@ export const ROUTE_PRESETS: RoutePresetOption[] = [
   }
 ];
 
+const CUSTOM_STEP = 100;
+const customRouteCache = new WeakMap<WarehousePickingRouteConfig, Map<string, number>>();
+function customRouteIndex(config: WarehousePickingRouteConfig): Map<string, number> {
+  let index = customRouteCache.get(config);
+  if (!index) {
+    index = new Map();
+    for (const [i, entry] of (config.aisleSequence || []).entries()) {
+      const key = entry.trim().toUpperCase();
+      if (key && !index.has(key)) index.set(key, i);
+    }
+    customRouteCache.set(config, index);
+  }
+  return index;
+}
+
 /**
  * Menghitung skor urutan lokasi pengambilan rak gudang (Sorting Score)
  * Semakin kecil skor, semakin awal lokasi tersebut harus didatangi picker.
@@ -97,6 +112,12 @@ export function getWarehouseRouteScore(
 ): number {
   if (!location) return 999999;
   const loc = location.toUpperCase().trim();
+
+  // Rute kustom boleh berisi kode rak lengkap (01-01-01) dan/atau nama lorong (E): urutannya persis seperti yang ditulis.
+  if (config.pattern === 'CUSTOM') {
+    const index = customRouteIndex(config).get(loc);
+    if (index !== undefined) return index * CUSTOM_STEP;
+  }
 
   // Area terlarang/karantina ditaruh paling belakang (900000+)
   if (loc.startsWith('ZONE 1') || loc.includes('DAMAGE')) return 990000;
@@ -167,10 +188,11 @@ export function getWarehouseRouteScore(
 
     // 4. POLA KUSTOM MANUAL BERDASARKAN URUTAN AISLE
     if (config.pattern === 'CUSTOM') {
-      const aisles = (config.aisleSequence || []).map(a => a.trim().toUpperCase());
-      const aisleIndex = aisles.indexOf(aisleChar);
-      if (aisleIndex >= 0) {
-        return (aisleIndex * 100000) + (aisleNum * 1000) + (bayNum * 10) + levelNum;
+      const aisleIndex = customRouteIndex(config).get(aisleChar);
+      if (aisleIndex !== undefined) {
+        // Selalu di antara entri rute ini dan entri berikutnya.
+        const inside = (aisleNum * 1000) + (bayNum * 10) + levelNum;
+        return aisleIndex * CUSTOM_STEP + CUSTOM_STEP * inside / (inside + 100000);
       }
       const charScore = (aisleChar.charCodeAt(0) - 65) * 10000;
       return 600000 + charScore + (aisleNum * 1000) + (bayNum * 10) + levelNum;
@@ -197,11 +219,17 @@ export function describeRouteConfig(config?: WarehousePickingRouteConfig): strin
     return `Linear Berurutan (${aisles})`;
   }
   if (config.pattern === 'CUSTOM') {
-    const aisles = config.aisleSequence?.join(' → ') || 'Kustom';
-    return `Kustom Manual (${aisles})`;
+    const route = config.aisleSequence || [];
+    if (route.length > 8) return `Kustom Manual (${route[0]} → ${route[1]} → … → ${route[route.length - 1]}, ${route.length} titik)`;
+    return `Kustom Manual (${route.join(' → ') || 'Kustom'})`;
   }
   return 'Rute Standar';
 }
 
 /** Picking-route rank of a location (lower is visited first). */
 export const getLocationRank = (loc: string, config?: WarehousePickingRouteConfig): number => getWarehouseRouteScore(loc, config);
+
+/** Sort order of two racks along the picking route; racks with the same rank follow their rack code. */
+export const comparePickingRoute = (a?: string, b?: string, config?: WarehousePickingRouteConfig): number =>
+  getWarehouseRouteScore(a || '', config) - getWarehouseRouteScore(b || '', config)
+  || (a || '').localeCompare(b || '', undefined, { numeric: true, sensitivity: 'base' });
