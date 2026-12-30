@@ -233,3 +233,20 @@ export const getLocationRank = (loc: string, config?: WarehousePickingRouteConfi
 export const comparePickingRoute = (a?: string, b?: string, config?: WarehousePickingRouteConfig): number =>
   getWarehouseRouteScore(a || '', config) - getWarehouseRouteScore(b || '', config)
   || (a || '').localeCompare(b || '', undefined, { numeric: true, sensitivity: 'base' });
+
+/** Position of a line's warehouse in the list; a line without a known warehouse counts as the main one. */
+const warehouseIndex = (warehouses: Warehouse[], warehouseId?: string): number => {
+  const id = (warehouseId || 'WH-CENTRAL').toUpperCase();
+  const index = warehouses.findIndex(w => w.id.toUpperCase() === id);
+  return index >= 0 ? index : Math.max(0, warehouses.findIndex(isCentralWarehouse));
+};
+
+/** Picking route of the warehouse a line belongs to. */
+export const routeConfigFor = (warehouses: Warehouse[], warehouseId?: string): WarehousePickingRouteConfig =>
+  warehouses[warehouseIndex(warehouses, warehouseId)]?.pickingRouteConfig || DEFAULT_TRUEBLUE_ROUTE_CONFIG;
+
+/** Sort order of picking lines: warehouse after warehouse in list order, each along its own route. */
+export const comparePickingLines = (warehouses: Warehouse[]) =>
+  (a: { warehouseId?: string; location?: string }, b: { warehouseId?: string; location?: string }): number =>
+    warehouseIndex(warehouses, a.warehouseId) - warehouseIndex(warehouses, b.warehouseId)
+    || comparePickingRoute(a.location, b.location, routeConfigFor(warehouses, a.warehouseId));

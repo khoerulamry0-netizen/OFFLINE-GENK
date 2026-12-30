@@ -51,8 +51,8 @@ import MasterBasketMonitorModal from './MasterBasketMonitorModal';
 import OrderIssueModal from './OrderIssueModal';
 import ShippingReceiptModal, { type ShippingOrderData } from './ShippingReceiptModal';
 import { invoiceNumberFromPo, orderInvoiceNumber } from '../utils/orderReceipt';
-import { comparePickingRoute } from '../utils/warehouseRouting';
-import type { WarehousePickingRouteConfig } from '../types';
+import { comparePickingLines, ensureCentralWarehouse } from '../utils/warehouseRouting';
+import type { Warehouse } from '../types';
 import MabangDeliveryScreen from './MabangDeliveryScreen';
 import MabangSortingScreen from './MabangSortingScreen';
 import MabangDistributionScreen from './MabangDistributionScreen';
@@ -61,7 +61,7 @@ interface MabangWmsOutboundProps {
   onCompleteSorting?: (tasks:SortingTask[])=>Promise<boolean>;
   stock: StockItem[];
   orderHistory: OutboundItem[];
-  pickingRouteConfig?: WarehousePickingRouteConfig;
+  warehouses?: Warehouse[];
   currentUser?: { username: string; role: string; fullName: string } | null;
   onEditOrderHistoryBatch?: (refNum: string, updatedItems: OutboundItem[], isPicking?: boolean) => Promise<boolean>;
   onEditMultipleOrdersBatch?: (
@@ -133,7 +133,7 @@ function getStoredOrderId(item: OutboundItem): string | undefined {
 export default function MabangWmsOutbound({
   stock,
   orderHistory = [],
-  pickingRouteConfig,
+  warehouses,
   currentUser,
   onCompleteSorting,
   onEditOrderHistoryBatch,
@@ -474,12 +474,9 @@ export default function MabangWmsOutbound({
       });
     });
 
-    return Object.values(skuMap).sort((itemA, itemB) => {
-      const locDiff = comparePickingRoute(itemA.location, itemB.location, pickingRouteConfig);
-      if (locDiff !== 0) return locDiff;
-      return itemA.skuId.localeCompare(itemB.skuId);
-    });
-  }, [distActiveBatchOrders, pickingRouteConfig]);
+    const byRoute = comparePickingLines(ensureCentralWarehouse(warehouses));
+    return Object.values(skuMap).sort((itemA, itemB) => byRoute(itemA, itemB) || itemA.skuId.localeCompare(itemB.skuId));
+  }, [distActiveBatchOrders, warehouses]);
 
   const distTotalConsolidatedQty = useMemo(() => {
     return distConsolidatedItems.reduce((sum, item) => sum + item.totalQty, 0);

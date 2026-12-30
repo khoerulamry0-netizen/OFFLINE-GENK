@@ -473,7 +473,7 @@ export default function MabangDistributionScreen({
     
                         return (
                           <div
-                            key={`mob-${grp.skuId}`}
+                            key={`mob-${key}`}
                             className={`rounded-xl border p-3.5 shadow-sm transition-all ${
                               isDone 
                                 ? 'bg-emerald-50/80 border-emerald-300 ring-2 ring-emerald-200' 
@@ -660,7 +660,7 @@ export default function MabangDistributionScreen({
                             const barcode = getBarcodeForSku(grp.skuId);
     
                             return (
-                              <tr key={grp.skuId} className={isDone ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
+                              <tr key={key} className={isDone ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
                                 <td className="p-3 text-center">
                                   <div className="w-10 h-10 mx-auto rounded-lg bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500 font-mono text-[9px] uppercase font-bold">
                                     <span className="text-[8px] text-sky-600 font-extrabold">#{idx + 1}</span>

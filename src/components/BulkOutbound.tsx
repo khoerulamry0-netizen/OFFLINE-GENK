@@ -88,7 +88,7 @@ import BatchPickingModal from './BatchPickingModal';
 import OrderIssueModal from './OrderIssueModal';
 import { Navigation } from 'lucide-react';
 import { WarehousePickingRouteConfig } from '../types';
-import { getLocationRank, comparePickingRoute, getWarehouseRouteScore, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG, ensureCentralWarehouse, isCentralWarehouse } from '../utils/warehouseRouting';
+import { getLocationRank, comparePickingLines, routeConfigFor, getWarehouseRouteScore, describeRouteConfig, ensureCentralWarehouse, isCentralWarehouse } from '../utils/warehouseRouting';
 import BulkLastPackedModal from './BulkLastPackedModal';
 import BulkPackingView from './BulkPackingView';
 import BulkPickingView from './BulkPickingView';
@@ -229,11 +229,8 @@ export default function BulkOutbound({
     return list[0]?.id || 'WH-CENTRAL';
   });
 
-  const activeWarehouse = useMemo(() => {
-    return availableWarehouses.find(w => w.id.toUpperCase() === (selectedWarehouseId || '').toUpperCase()) || availableWarehouses[0];
-  }, [availableWarehouses, selectedWarehouseId]);
-
-  const activeRouteConfig = activeWarehouse?.pickingRouteConfig || DEFAULT_TRUEBLUE_ROUTE_CONFIG;
+  // Daftar picking/packing memuat order semua gudang, jadi rute mengikuti gudang asal order, bukan pilihan "Pilih Gudang Asal".
+  const routeOfOrder = (items?: { warehouseId?: string }[]) => routeConfigFor(availableWarehouses, items?.[0]?.warehouseId);
 
   React.useEffect(() => {
     if (availableWarehouses.length > 0) {
@@ -405,6 +402,11 @@ export default function BulkOutbound({
   const [savingPicking,setSavingPicking]=useState(false);
   const [pickingFeedback,setPickingFeedback]=useState('');
   const [pickingItems, setPickingItems] = useState<OutboundItem[]>([]);
+  // Rute bisa baru termuat atau diubah admin saat picking sudah dibuka: urutkan ulang.
+  const pickingRouteKey = JSON.stringify(routeOfOrder(pickingItems));
+  React.useEffect(() => {
+    setPickingItems(prev => prev.length > 1 ? [...prev].sort(comparePickingLines(availableWarehouses)) : prev);
+  }, [pickingRouteKey]);
   const [confirmedPickingIds, setConfirmedPickingIds] = useState<{ [id: string]: boolean }>({});
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [tempExpDate, setTempExpDate] = useState<string>('');
@@ -748,7 +750,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
     sessionStartBusy.current=true;setStartingSession(true);setPickingFeedback('');
     try {
       const confirmed=await startConfirmedOrderSession(refNum,{pickingBy:myName,pickingStartedAt:new Date().toISOString()},onUpdateOrderSession);
-      setPickingItems([...confirmed].sort((a,b)=>comparePickingRoute(a.location,b.location,activeRouteConfig)));
+      setPickingItems([...confirmed].sort(comparePickingLines(availableWarehouses)));
       setConfirmedPickingIds({});setActivePickerRef(refNum);
     }catch(e){setPickingFeedback(e instanceof Error?e.message:'Sesi picking gagal dimuat. Coba buka ulang order.');}
     finally{sessionStartBusy.current=false;setStartingSession(false);}
@@ -2019,7 +2021,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {/* THE GORGEOUS PICKER RENDER */}
       {activeModeTab === 'pick' && currentUser?.role !== 'Packer' && (
         <BulkPickingView
-          activeRouteConfig={activeRouteConfig}
+          activeRouteConfig={routeOfOrder(pickingItems)}
           activePickerRef={activePickerRef}
           ageNowMs={ageNowMs}
           channelMode={channelMode}
@@ -2063,7 +2065,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
           packingLabel={packingLabel}
           setPackingLabel={setPackingLabel}
           activePackingRef={activePackingRef}
-          activeRouteConfig={activeRouteConfig}
+          activeRouteConfig={routeOfOrder(pendingOrders.find(o => o.referenceNumber === activePackingRef)?.items)}
           ageNowMs={ageNowMs}
           cancelPacking={cancelPacking}
           channelMode={channelMode}
@@ -2119,7 +2121,7 @@ TOTAL QTY     : ${lastPackedOrder.totalQty} pcs
       {/* LAST PACKED ORDER PRINT MODAL */}
       {lastPackedOrder && (
         <BulkLastPackedModal
-          activeRouteConfig={activeRouteConfig}
+          activeRouteConfig={routeOfOrder(lastPackedOrder.items)}
           copiedReceipt={copiedReceipt}
           currentUser={currentUser}
           handleCopyReceipt={handleCopyReceipt}

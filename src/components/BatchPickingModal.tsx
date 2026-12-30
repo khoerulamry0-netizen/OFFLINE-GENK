@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { OutboundItem, StockItem, Warehouse, WarehousePickingRouteConfig, PickingRoutePattern } from '../types';
 import { formatNumber, getProductPackSizes, isZoneOrUrbanLocation } from '../utils/calculations';
 import { findSkuId, getBarcodeForSku } from '../data/barcodeMap';
-import { comparePickingRoute, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG } from '../utils/warehouseRouting';
+import { comparePickingLines, describeRouteConfig, DEFAULT_TRUEBLUE_ROUTE_CONFIG } from '../utils/warehouseRouting';
 import BasketQrGenerator from './BasketQrGenerator';
 export { getWarehouseRouteScore } from '../utils/warehouseRouting';
 import { 
@@ -39,6 +39,7 @@ export interface BatchPickingOrderGroup {
 
 export interface ConsolidatedPickItem {
   id: string;
+  warehouseId: string;
   skuId: string;
   skuName: string;
   location: string;
@@ -158,6 +159,7 @@ export default function BatchPickingModal({
           const pack = getProductPackSizes(item.skuId);
           itemMap.set(key, {
             id: key,
+            warehouseId: whKey,
             skuId: item.skuId.toUpperCase(),
             skuName: item.skuName,
             location: item.location.toUpperCase(),
@@ -183,13 +185,12 @@ export default function BatchPickingModal({
 
     const list = Array.from(itemMap.values());
 
-    // Sort strictly by warehouse picking route score
-    list.sort((a, b) => {
-      return comparePickingRoute(a.location, b.location, effectiveRouteConfig) || a.skuId.localeCompare(b.skuId);
-    });
+    // The chosen warehouse first, then the others; racks follow the route of their own warehouse.
+    const byRoute = comparePickingLines(activeWarehouse ? [activeWarehouse, ...(warehouses || []).filter(w => w !== activeWarehouse)] : []);
+    list.sort((a, b) => byRoute(a, b) || a.skuId.localeCompare(b.skuId));
 
     return list;
-  }, [activeOrderGroups, effectiveRouteConfig]);
+  }, [activeOrderGroups, activeWarehouse, warehouses]);
 
   // Total stats
   const totalPcsToPick = consolidatedRouteList.reduce((s, i) => s + i.totalQty, 0);
